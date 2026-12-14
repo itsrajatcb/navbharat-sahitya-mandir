@@ -20,7 +20,9 @@ export default function RootLayout() {
       <ErrorBoundary>
         <QueryClientProvider client={queryClient}>
           <KeyboardProvider>
-            <Stack screenOptions={{ headerShown: false, animation: "fade" }} />
+            <Stack screenOptions={{ headerShown: false, animation: "slide_from_right" }}>
+              <Stack.Screen name="(tabs)" options={{ animation: "fade" }} />
+            </Stack>
           </KeyboardProvider>
         </QueryClientProvider>
       </ErrorBoundary>

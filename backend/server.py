@@ -1,11 +1,14 @@
+import json
 import logging
 import os
+import threading
+import time
 from pathlib import Path
 from typing import Any, Optional
 
 import requests
 from dotenv import load_dotenv
-from fastapi import APIRouter, FastAPI, Header, HTTPException, Query
+from fastapi import APIRouter, FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 from starlette.middleware.cors import CORSMiddleware
 
@@ -124,40 +127,93 @@ async def root():
     return {"message": "Navbharat Shopify storefront"}
 
 
-BESTSELLERS_COLLECTION = os.getenv("BESTSELLERS_COLLECTION", "lifetime-best-sellers")
+CONFIG_PATH = ROOT_DIR / "app_config.json"
+CACHE_SECONDS = int(os.getenv("CACHE_SECONDS", "120"))
+_cache: dict[str, tuple[float, Any]] = {}
+_cache_lock = threading.Lock()
+
+
+def load_config() -> dict[str, Any]:
+    with open(CONFIG_PATH, encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def cached(key: str, build):
+    """Keep home/category data for CACHE_SECONDS so the app stays fast and Shopify isn't asked on every visit."""
+    now = time.time()
+    with _cache_lock:
+        hit = _cache.get(key)
+        if hit and now - hit[0] < CACHE_SECONDS:
+            return hit[1]
+    value = build()
+    with _cache_lock:
+        _cache[key] = (now, value)
+    return value
+
+
+def build_categories(config: dict[str, Any]) -> list[dict[str, Any]]:
+    entries = [item for group in config.get("categoryGroups", []) for item in group.get("collections", [])]
+    found: dict[str, dict[str, Any]] = {}
+    if entries:
+        args = ", ".join(f"$c{i}: String!" for i in range(len(entries)))
+        body = " ".join(f"c{i}: collection(handle: $c{i}) {{ handle title image {{ url altText }} }}" for i in range(len(entries)))
+        data = shopify_graphql(f"query Categories({args}) {{ {body} }}", {f"c{i}": item["collection"] for i, item in enumerate(entries)})
+        for i, item in enumerate(entries):
+            if data.get(f"c{i}"):
+                found[item["collection"]] = data[f"c{i}"]
+    groups = []
+    for group in config.get("categoryGroups", []):
+        items = []
+        for item in group.get("collections", []):
+            shop = found.get(item["collection"])
+            if not shop:
+                continue  # collection missing in Shopify: hide it rather than show a broken tile
+            items.append(
+                {
+                    "handle": item["collection"],
+                    "title": item.get("title") or shop.get("title"),
+                    "icon": item.get("icon", "book-outline"),
+                    "image": image_data((shop.get("image") or {}).get("url"), 300),
+                }
+            )
+        if items:
+            groups.append({"title": group.get("title", ""), "collections": items})
+    return groups
+
+
+def build_home() -> dict[str, Any]:
+    config = load_config()
+    shelves_config = config.get("shelves", [])
+    shelves = []
+    if shelves_config:
+        args = ", ".join(f"$s{i}: String!" for i in range(len(shelves_config)))
+        body = " ".join(
+            f"s{i}: collection(handle: $s{i}) {{ handle title products(first: 10, sortKey: COLLECTION_DEFAULT) {{ nodes {{ {PRODUCT_FIELDS} }} }} }}"
+            for i in range(len(shelves_config))
+        )
+        data = shopify_graphql(f"query Shelves({args}) {{ {body} }}", {f"s{i}": item["collection"] for i, item in enumerate(shelves_config)})
+        for i, item in enumerate(shelves_config):
+            shop = data.get(f"s{i}")
+            products = [product_card(node) for node in ((shop or {}).get("products") or {}).get("nodes", [])]
+            if products:
+                shelves.append({"handle": item["collection"], "title": item.get("title") or shop.get("title"), "products": products})
+    return {
+        "announcement": config.get("announcement", ""),
+        "freeShippingMinBooks": config.get("freeShippingMinBooks", 3),
+        "banners": config.get("banners", []),
+        "shelves": shelves,
+        "categoryGroups": cached("categories", lambda: build_categories(config)),
+    }
 
 
 @api_router.get("/storefront/home")
 def storefront_home():
-    data = shopify_graphql(
-        f"""query Home($first: Int!, $bestsellers: String!) {{
-          products(first: $first, sortKey: CREATED_AT, reverse: true) {{ nodes {{ {PRODUCT_FIELDS} }} }}
-          collections(first: 8, sortKey: UPDATED_AT, reverse: true) {{ nodes {{ id handle title description image {{ url altText }} }} }}
-          bestsellers: collection(handle: $bestsellers) {{
-            handle title products(first: 8, sortKey: COLLECTION_DEFAULT) {{ nodes {{ {PRODUCT_FIELDS} }} }}
-          }}
-        }}""",
-        {"first": 8, "bestsellers": BESTSELLERS_COLLECTION},
-    )
-    products = [product_card(item) for item in data.get("products", {}).get("nodes", [])]
-    best = data.get("bestsellers") or {}
-    bestsellers = [product_card(item) for item in (best.get("products") or {}).get("nodes", [])]
-    collections = [
-        {
-            "id": item.get("id"),
-            "handle": item.get("handle"),
-            "title": item.get("title"),
-            "description": item.get("description", ""),
-            "image": {"src": image_data((item.get("image") or {}).get("url")), "alt": item.get("title")},
-        }
-        for item in data.get("collections", {}).get("nodes", [])
-    ]
-    return {
-        "products": products,
-        "bestsellers": bestsellers,
-        "bestsellersHandle": best.get("handle") or BESTSELLERS_COLLECTION,
-        "collections": collections,
-    }
+    return cached("home", build_home)
+
+
+@api_router.get("/storefront/categories")
+def storefront_categories():
+    return {"categoryGroups": cached("categories", lambda: build_categories(load_config()))}
 
 
 # (sortKey, reverse) per sort option. Only "newest" is reversed (newest first);
@@ -337,76 +393,6 @@ def update_discount(cart_id: str, input: DiscountInput):
     if payload.get("userErrors"):
         raise HTTPException(status_code=400, detail=payload["userErrors"][0].get("message", "Coupon could not be applied"))
     return format_cart(payload.get("cart") or {})
-
-
-class CustomerCredentials(BaseModel):
-    email: str
-    password: str
-    firstName: Optional[str] = None
-    lastName: Optional[str] = None
-
-
-CUSTOMER_FIELDS = """
-id firstName lastName email phone
-addresses(first: 20) { nodes { id firstName lastName address1 address2 city province country zip phone } }
-orders(first: 20, sortKey: PROCESSED_AT, reverse: true) { nodes { id name processedAt financialStatus fulfillmentStatus currentTotalPrice { amount currencyCode } lineItems(first: 10) { nodes { title quantity } } } }
-"""
-
-
-def user_errors(payload: dict[str, Any], key: str) -> None:
-    errors = payload.get(key) or []
-    if errors:
-        raise HTTPException(status_code=400, detail=errors[0].get("message", "Shopify customer request failed"))
-
-
-@api_router.post("/auth/register")
-def register_customer(input: CustomerCredentials):
-    data = shopify_graphql(
-        """mutation Register($input: CustomerCreateInput!) { customerCreate(input: $input) { customer { id email firstName lastName } customerUserErrors { field message } } }""",
-        {"input": input.model_dump(exclude_none=True)},
-    )
-    payload = data.get("customerCreate", {})
-    user_errors(payload, "customerUserErrors")
-    return payload.get("customer")
-
-
-@api_router.post("/auth/login")
-def login_customer(input: CustomerCredentials):
-    data = shopify_graphql(
-        """mutation Login($input: CustomerAccessTokenCreateInput!) { customerAccessTokenCreate(input: $input) { customerAccessToken { accessToken expiresAt } customerUserErrors { field message } } }""",
-        {"input": {"email": input.email, "password": input.password}},
-    )
-    payload = data.get("customerAccessTokenCreate", {})
-    user_errors(payload, "customerUserErrors")
-    token = payload.get("customerAccessToken")
-    if not token:
-        raise HTTPException(status_code=401, detail="Invalid email or password")
-    return token
-
-
-def require_token(authorization: Optional[str]) -> str:
-    if not authorization or not authorization.lower().startswith("bearer "):
-        raise HTTPException(status_code=401, detail="Sign in to continue")
-    return authorization.split(" ", 1)[1]
-
-
-@api_router.get("/auth/me")
-def get_customer(authorization: Optional[str] = Header(None)):
-    token = require_token(authorization)
-    data = shopify_graphql(f"query Customer($token: String!) {{ customer(customerAccessToken: $token) {{ {CUSTOMER_FIELDS} }} }}", {"token": token})
-    if not data.get("customer"):
-        raise HTTPException(status_code=401, detail="Your session has expired")
-    return data["customer"]
-
-
-@api_router.post("/auth/recover")
-def recover_customer(input: dict[str, str]):
-    data = shopify_graphql(
-        "mutation Recover($email: String!) { customerRecover(email: $email) { customerUserErrors { field message } } }",
-        {"email": input.get("email", "")},
-    )
-    user_errors(data.get("customerRecover", {}), "customerUserErrors")
-    return {"message": "If an account exists, a reset email has been sent."}
 
 
 app.include_router(api_router)

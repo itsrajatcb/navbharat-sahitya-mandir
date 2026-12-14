@@ -1,0 +1,136 @@
+{
+  "_help": "Edit this file to change the app's home page and categories. Collection handles are the last part of navbharatonline.com/collections/<handle>. Banners: \"image\" is the phone picture, \"imageWide\" the computer one. A banner opens a collection (\"collection\": handle) or a search (\"search\": words). Save on GitHub and Render redeploys.",
+  "announcement": "Free shipping across India on orders of 3 or more books",
+  "freeShippingMinBooks": 3,
+  "banners": [
+    {
+      "image": "https://navbharatonline.com/cdn/shop/files/Jay-Vasavda_Mobile-banner_211026.jpg?v=1792572704&width=1000",
+      "imageWide": "https://navbharatonline.com/cdn/shop/files/Jay-Vasavda_web-banner_211026.jpg?v=1792572717&width=1920",
+      "alt": "Jay Vasavda",
+      "search": "Jay Vasavda"
+    },
+    {
+      "image": "https://navbharatonline.com/cdn/shop/files/dhvanit-thaker-banner-mobile.jpg?v=1782895407&width=1000",
+      "imageWide": "https://navbharatonline.com/cdn/shop/files/dhvanit-thaker-banner-web.jpg?v=1782895407&width=1920",
+      "alt": "Dhvanit Thaker",
+      "search": "Dhvanit Thaker"
+    },
+    {
+      "image": "https://navbharatonline.com/cdn/shop/files/parakh-bhatt-banner-mobile.jpg?v=1782902430&width=1000",
+      "imageWide": "https://navbharatonline.com/cdn/shop/files/parakh-bhatt-banner-web.jpg?v=1782902425&width=1920",
+      "alt": "Parakh Bhatt",
+      "search": "Parakh Bhatt"
+    },
+    {
+      "image": "https://navbharatonline.com/cdn/shop/files/ankit-trivedi-mobile-banner.jpg?v=1782906571&width=1000",
+      "imageWide": "https://navbharatonline.com/cdn/shop/files/ankit-trivedi-web-banner.jpg?v=1782906571&width=1920",
+      "alt": "Ankit Trivedi",
+      "search": "Ankit Trivedi"
+    },
+    {
+      "image": "https://navbharatonline.com/cdn/shop/files/dr-nimit-oza-mobile-banner.jpg?v=1782906634&width=1000",
+      "imageWide": "https://navbharatonline.com/cdn/shop/files/dr-nimit-oza-web-banner.jpg?v=1782906635&width=1920",
+      "alt": "Dr. Nimit Oza",
+      "search": "Nimit Oza"
+    }
+  ],
+  "shelves": [
+    {
+      "collection": "new-releases",
+      "title": "New Releases"
+    },
+    {
+      "collection": "lifetime-best-sellers",
+      "title": "Lifetime Best Sellers"
+    },
+    {
+      "collection": "gujarati-best-seller-of-the-year",
+      "title": "Best Sellers of the Year"
+    },
+    {
+      "collection": "gujarati-best-seller-of-the-month",
+      "title": "Best Sellers of the Month"
+    },
+    {
+      "collection": "gujarati-best-seller-of-the-week",
+      "title": "Best Sellers of the Week"
+    }
+  ],
+  "categoryGroups": [
+    {
+      "title": "Shop by Subject",
+      "collections": [
+        {
+          "collection": "fiction",
+          "title": "Fiction",
+          "icon": "book-outline"
+        },
+        {
+          "collection": "inspirational",
+          "title": "Inspirational",
+          "icon": "sunny-outline"
+        },
+        {
+          "collection": "motivational",
+          "title": "Motivational",
+          "icon": "rocket-outline"
+        },
+        {
+          "collection": "religious",
+          "title": "Religious",
+          "icon": "flower-outline"
+        },
+        {
+          "collection": "short-stories",
+          "title": "Short Stories",
+          "icon": "document-text-outline"
+        },
+        {
+          "collection": "biography",
+          "title": "Biography",
+          "icon": "person-outline"
+        },
+        {
+          "collection": "parenting",
+          "title": "Parenting",
+          "icon": "people-outline"
+        },
+        {
+          "collection": "pregnancy",
+          "title": "Pregnancy",
+          "icon": "heart-outline"
+        }
+      ]
+    },
+    {
+      "title": "Shop by Language",
+      "collections": [
+        {
+          "collection": "gujarati",
+          "title": "Gujarati",
+          "icon": "language-outline"
+        },
+        {
+          "collection": "hindi",
+          "title": "Hindi",
+          "icon": "language-outline"
+        },
+        {
+          "collection": "english",
+          "title": "English",
+          "icon": "language-outline"
+        },
+        {
+          "collection": "gujarati-english",
+          "title": "Gujarati + English",
+          "icon": "language-outline"
+        },
+        {
+          "collection": "gujarati-english-hindi",
+          "title": "Gujarati + English + Hindi",
+          "icon": "language-outline"
+        }
+      ]
+    }
+  ]
+}

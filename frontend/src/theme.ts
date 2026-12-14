@@ -1,4 +1,4 @@
-// Design tokens for this app. Light theme only.Always modify the colors and theme to Dark, Light or Dark and Light according to the design guidelines.
+// Design tokens for this app. Light theme only. Colors follow the Navbharat logo green.
 //
 // The keys match the "color" block of /app/design_guidelines.json. Fill the
 // values from that file (or from the user's brand colors). Keep every key; do
@@ -36,53 +36,45 @@ import { Appearance, StyleSheet, useColorScheme, type ImageStyle, type TextStyle
 export type ColorScheme = "light" | "dark";
 
 const light = {
-  // ---------------------------------------------------------------------------
-  // Surfaces: backgrounds, from the screen down to small fills.
-  // Each `on` key is the text and icon color for that background.
-  // ---------------------------------------------------------------------------
-  surface: "#FFFDF8", // warm ivory canvas
-  onSurface: "#2B2020", // deep literary ink
-  surfaceSecondary: "#FFF8EF", // warm cards and rows
-  onSurfaceSecondary: "#4A3534", // text on warm surfaces
-  surfaceTertiary: "#F4E9DE", // inputs, chips, subtle nesting
-  onSurfaceTertiary: "#725C59", // muted text on inputs and chips
-  surfaceInverse: "#2B2020", // elevated dark surfaces
-  onSurfaceInverse: "#FFFDF8", // text on inverse surfaces
-  muted: "#8B7771", // subdued captions and placeholders
+  // Surfaces
+  surface: "#FFFFFF", // clean white canvas, like navbharatonline.com
+  onSurface: "#1E2420", // main text
+  surfaceSecondary: "#F5F7F2", // cards, rows, banners background
+  onSurfaceSecondary: "#3C443E", // text on cards
+  surfaceTertiary: "#ECEFE8", // inputs, chips, book cover placeholders
+  onSurfaceTertiary: "#5D665F", // muted text on inputs and chips
+  surfaceInverse: "#1E2420", // dark sections
+  onSurfaceInverse: "#FFFFFF",
+  muted: "#7A837C", // captions and placeholders
 
-  // ---------------------------------------------------------------------------
-  // Brand: the identity color and the fills built from it.
-  // Neutral by default; replace with the design guidelines values.
-  // ---------------------------------------------------------------------------
-  brand: "#711F2B", // Navbharat burgundy
-  onBrand: "#FFFDF8", // text on burgundy
-  brandPrimary: "#711F2B", // primary CTA and active states
-  onBrandPrimary: "#FFFDF8", // text on primary CTA
-  brandSecondary: "#E4B86A", // antique gold accent
-  onBrandSecondary: "#2B2020", // text on gold
-  brandTertiary: "#F1DFD0", // soft maroon wash
-  onBrandTertiary: "#711F2B", // text on soft wash
+  // Brand: Navbharat logo green
+  brand: "#8DC63F", // logo green (decorative: badges, highlights)
+  onBrand: "#1E2A10",
+  brandPrimary: "#3E7B1E", // buttons and active states (darker green so white text stays readable)
+  onBrandPrimary: "#FFFFFF",
+  brandSecondary: "#8DC63F", // logo green accent
+  onBrandSecondary: "#1E2A10",
+  brandTertiary: "#EEF6E4", // soft green wash
+  onBrandTertiary: "#2F5E16",
 
-  // ---------------------------------------------------------------------------
-  // Status: semantic only, never decorative. Fill for badges, banners and
-  // toasts; the `on` key is text on that fill. The plain key is also safe as
-  // text on `surface`.
-  // ---------------------------------------------------------------------------
-  success: "#3D7653",
-  onSuccess: "#FFFDF8",
+  // Offers
+  sale: "#D9480F", // discount badges
+  onSale: "#FFFFFF",
+
+  // Status
+  success: "#2F7D3B",
+  onSuccess: "#FFFFFF",
   warning: "#A66A21",
-  onWarning: "#FFFDF8",
-  error: "#A53F3F",
-  onError: "#FFFDF8",
-  info: "#496B83",
-  onInfo: "#FFFDF8",
+  onWarning: "#FFFFFF",
+  error: "#C23B3B",
+  onError: "#FFFFFF",
+  info: "#3F6E8C",
+  onInfo: "#FFFFFF",
 
-  // ---------------------------------------------------------------------------
   // Lines
-  // ---------------------------------------------------------------------------
-  border: "#E8D9CC", // warm hairline outline
-  borderStrong: "#C8A999", // focus rings and selected outlines
-  divider: "#E8D9CC", // subtle separators
+  border: "#E3E7DF",
+  borderStrong: "#B9C2B3",
+  divider: "#ECEFE8",
 };
 
 export type ThemeColors = typeof light;

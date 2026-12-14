@@ -1,6 +1,7 @@
 # Navbharat Sahitya Mandir: Shop App
 
-A bookshop app for Navbharat Sahitya Mandir. It runs as a **website**, an **Android app** and an **iPhone app**.
+A bookshop app for Navbharat Sahitya Mandir. It runs as a **website**, an **Android app** and an **iPhone app**:
+Home, Categories, Search, My Books and Account tabs, banner slider, book shelves, and 2-per-row shopping cards with "Add to bag".
 Your books, prices, stock, discount codes, checkout and payments all come from your **Shopify** store,
 so you keep managing everything in Shopify as usual.
 
@@ -37,8 +38,7 @@ You need two things from Shopify:
 Also check, before going live:
 - The store is on a **paid Shopify plan** and the **online store password is removed**, or checkout will not open for customers.
 - **Payments** are set up (Settings → Payments), and **shipping rates** are set (Settings → Shipping).
-- The app's home screen says *"Free shipping across India on 3+ books"* and *"Est. 1967"*. Make sure these
-  match your real shipping rules, or edit them in `frontend/app/index.tsx` and `frontend/app/cart.tsx`.
+- The free-shipping message and the "3 books" rule are in `backend/app_config.json` (see "Changing the app's home page").
 
 ## Step 2: Put the code on GitHub
 
@@ -93,15 +93,31 @@ npx eas-cli build --platform ios --profile production        # needs an Apple De
 - The app icon, splash screen and favicon use the Navbharat logo (`frontend/assets/images/`). They were made from a
   512px file. For the sharpest store icons, replace `icon.png` with a 1024×1024 version of the logo if you have one.
 
-## Known limitation: customer login
+## Changing the app's home page (no coding needed)
 
-The **Account** screen (sign in / register / order history) uses Shopify's *legacy customer accounts*.
-Shopify deprecated these in February 2026 and will announce a final shutdown date.
+Everything on the home page and Categories tab comes from **`backend/app_config.json`**. Edit it on GitHub
+(open the file → ✏️ pencil → **Commit changes**). Render redeploys in a few minutes, and the app shows the
+change within about 2 minutes after that.
 
-- Check Shopify admin → **Settings → Customer accounts**. If it says **Legacy**, login works for now.
-- If your store uses the **new customer accounts**, the Account screen's login won't work. Shopping, the bag and
-  checkout still work, and customers can sign in during Shopify checkout. The long-term fix is to switch
-  the Account screen to Shopify's *Customer Account API*, or to have it open your store's account page.
+- **`banners`**: the sliding pictures. `image` is the phone version, `imageWide` the computer version
+  (copy the image address from Shopify → Content → Files). A banner opens a search (`"search": "Jay Vasavda"`)
+  or a collection (`"collection": "new-releases"`).
+- **`shelves`**: the rows of books, in order. Each is a Shopify collection; `collection` is the last part
+  of its link, e.g. `navbharatonline.com/collections/new-releases` → `new-releases`. The books, and their order,
+  come from that collection in Shopify.
+- **`categoryGroups`**: "Shop by Subject" and "Shop by Language". Each entry is a collection; `icon` is
+  an [Ionicons](https://icons.expo.fyi) name. If a collection has an image in Shopify, the app shows that instead.
+- **`announcement`**: the free-shipping strip at the top.
+
+A collection that doesn't exist (or is empty) is skipped automatically, so a typo won't break the app.
+
+Colors are in `frontend/src/theme.ts` (Navbharat logo green). The logo and icons are in `frontend/assets/images/`.
+
+## Customer accounts
+
+The **Account** tab opens your store's own sign-in page (`account.navbharatonline.com`): inside the app as a
+sheet on phones, in a new tab on the website. Customers use the same account and see the same orders as
+on navbharatonline.com. **My Books** (wishlist and Want to read / Reading / Read) is saved on the customer's own phone or browser.
 
 ## Running it on your own computer (optional)
 
@@ -127,6 +143,7 @@ yarn web                      # opens the website version
 - Fixed `yarn install` failing because the install-check script lost its permission during upload.
 - Fixed a struck-through "₹ 0" showing next to books that have no compare-at price.
 - Fixed the empty-bag icon (invalid icon name) and the search box firing a request on every keystroke.
+- Redesigned as a shopping app: bottom tabs, banners, category tiles, collection shelves, My Books, Shopify sign-in.
 - Replaced Emergent's logo with the Navbharat logo in the app icon, splash screen and favicon; set the app name, page title and app ID to Navbharat's own.
 - Shopify API version updated to `2026-10`. Shopify supports each version for about a year; update `SHOPIFY_API_VERSION` once a year.
 - Added `render.yaml`, `.env.example` files, and made `.gitignore` block `.env` secrets.

@@ -1,11 +1,13 @@
-import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { Ionicons } from "@expo/vector-icons";
+import { useQuery } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Image, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { api, getCartId, getWishlistHandles, Product, saveCartId, toggleWishlist } from "@/src/api";
-import { Header, formatMoney } from "@/src/components/storefront";
+import { api, getBookshelf, getWishlistHandles, setShelfStatus, shelfLabels, ShelfStatus, toggleWishlist } from "@/src/api";
+import { useAddToBag } from "@/src/cart";
+import { AppHeader, discountPercent, EmptyState, formatMoney, Page, PAGE_PADDING, useContentWidth } from "@/src/components/storefront";
 import { makeStyles, useTheme } from "@/src/theme";
 
 export default function ProductDetailScreen() {
@@ -13,19 +15,184 @@ export default function ProductDetailScreen() {
   const insets = useSafeAreaInsets();
   const styles = useStyles();
   const { colors } = useTheme();
-  const [product, setProduct] = useState<Product | null>(null);
+  const width = useContentWidth();
+  const product = useQuery({ queryKey: ["product", handle], queryFn: () => api.product(String(handle)), enabled: Boolean(handle) });
+  const addToBag = useAddToBag();
   const [selectedImage, setSelectedImage] = useState(0);
+  const [wishlisted, setWishlisted] = useState(false);
+  const [status, setStatus] = useState<ShelfStatus | null>(null);
   const [message, setMessage] = useState("");
-  const [isWishlisted, setIsWishlisted] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [expanded, setExpanded] = useState(false);
 
-  useEffect(() => { if (handle) { api.product(handle).then(setProduct).catch((err) => setMessage(err.message)).finally(() => setLoading(false)); getWishlistHandles().then((handles) => setIsWishlisted(handles.includes(handle))); } }, [handle]);
-  const addToCart = async () => { if (!product?.variants[0]?.id) return; try { const cartId = await getCartId(); const cart = cartId ? await api.addToCart(cartId, product.variants[0].id) : await api.createCart(product.variants[0].id); await saveCartId(cart.id); setMessage("Added to your bag"); } catch (err) { setMessage(err instanceof Error ? err.message : "Could not add to bag"); } };
-  const images = product?.images?.length ? product.images : product?.image ? [product.image] : [];
+  useEffect(() => {
+    if (!handle) return;
+    getWishlistHandles().then((handles) => setWishlisted(handles.includes(String(handle))));
+    getBookshelf().then((shelf) => setStatus(shelf[String(handle)]?.status ?? null));
+  }, [handle]);
 
-  return <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom }]}><ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}><Header /><Pressable onPress={() => router.back()} style={styles.back}><Ionicons name="arrow-back" size={18} color={colors.brandPrimary} /><Text style={styles.backText}>Back to books</Text></Pressable>{loading ? <ActivityIndicator color={colors.brandPrimary} size="large" style={styles.loader} /> : !product ? <View style={styles.empty}><Text style={styles.emptyTitle}>{message || "Book not found"}</Text></View> : <><View style={styles.gallery}><View style={styles.mainImage}>{images[selectedImage]?.src ? <Image source={{ uri: images[selectedImage].src }} style={styles.image} resizeMode="contain" /> : <MaterialCommunityIcons name="book-open-page-variant" size={80} color={colors.brandPrimary} />}</View>{images.length > 1 ? <ScrollView horizontal contentContainerStyle={styles.thumbs}>{images.map((image, index) => <Pressable key={`${image.src}-${index}`} onPress={() => setSelectedImage(index)} style={[styles.thumb, index === selectedImage && styles.selectedThumb]}>{image.src ? <Image source={{ uri: image.src }} style={styles.thumbImage} /> : null}</Pressable>)}</ScrollView> : null}</View><View style={styles.titleRow}><View style={styles.titleCopy}><Text style={styles.category}>{product.productType || "BOOK"}</Text><Text style={styles.title}>{product.title}</Text></View><Pressable onPress={async () => setIsWishlisted(await toggleWishlist(product.handle))} style={styles.wishlist} accessibilityLabel="Toggle wishlist"><Ionicons name={isWishlisted ? "heart" : "heart-outline"} size={24} color={isWishlisted ? colors.error : colors.brandPrimary} /></Pressable></View><Text style={styles.author}>By {product.vendor}</Text><View style={styles.priceRow}><Text style={styles.price}>{formatMoney(product.price)}</Text>{product.compareAtPrice ? <Text style={styles.compare}>{formatMoney(product.compareAtPrice)}</Text> : null}</View><Text style={styles.description}>{product.description || "A beautifully published addition to your reading shelf."}</Text><View style={styles.details}><Text style={styles.detailsTitle}>Book details</Text><Text style={styles.detailLine}>Publisher  <Text style={styles.detailValue}>{product.vendor}</Text></Text><Text style={styles.detailLine}>Availability  <Text style={styles.detailValue}>{product.availableForSale ? "In stock" : "Currently unavailable"}</Text></Text></View><Pressable disabled={!product.availableForSale} onPress={addToCart} style={({ pressed }) => [styles.primaryButton, !product.availableForSale && styles.disabled, pressed && styles.pressed]}><Ionicons name="bag-handle-outline" size={19} color={colors.onBrandPrimary} /><Text style={styles.primaryButtonText}>{product.availableForSale ? "Add to bag" : "Unavailable"}</Text></Pressable>{message ? <Text style={styles.message}>{message}</Text> : null}</>}</ScrollView></View>;
+  const book = product.data;
+  const images = book?.images?.length ? book.images : book?.image ? [book.image] : [];
+  const off = book ? discountPercent(book) : 0;
+  const variantId = book?.variants.find((item) => item.availableForSale)?.id ?? book?.variants[0]?.id;
+  const wide = width >= 760;
+
+  const add = (thenCheckout: boolean) => {
+    if (!variantId) return;
+    setMessage("");
+    addToBag.mutate(variantId, {
+      onSuccess: () => { if (thenCheckout) router.push("/cart"); else setMessage("Added to your bag"); },
+      onError: (err) => setMessage(err.message),
+    });
+  };
+  const chooseShelf = async (next: ShelfStatus) => {
+    if (!book) return;
+    const value = status === next ? null : next;
+    await setShelfStatus(book, value);
+    setStatus(value);
+  };
+
+  return (
+    <View style={[styles.root, { paddingTop: insets.top }]}>
+      <AppHeader back title="" />
+      {product.isLoading ? <ActivityIndicator color={colors.brandPrimary} size="large" style={styles.loader} /> : null}
+      {product.isError ? <EmptyState icon="book-outline" title="Book not found" body={product.error.message} action="Go back" onPress={() => router.back()} /> : null}
+      {book ? (
+        <>
+          <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+            <Page>
+              <View style={[styles.layout, wide && styles.layoutWide]}>
+                <View style={[styles.gallery, wide && styles.galleryWide]}>
+                  <View style={styles.mainImage}>
+                    {images[selectedImage]?.src ? <Image source={{ uri: images[selectedImage].src }} style={styles.image} resizeMode="contain" /> : <Ionicons name="book-outline" size={72} color={colors.borderStrong} />}
+                    {off > 0 ? <View style={styles.offBadge}><Text style={styles.offText}>{off}% OFF</Text></View> : null}
+                    <Pressable onPress={async () => setWishlisted(await toggleWishlist(book.handle))} style={styles.heart} accessibilityLabel={wishlisted ? "Remove from wishlist" : "Add to wishlist"} testID="wishlist-toggle">
+                      <Ionicons name={wishlisted ? "heart" : "heart-outline"} size={23} color={wishlisted ? colors.error : colors.onSurface} />
+                    </Pressable>
+                  </View>
+                  {images.length > 1 ? (
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.thumbs}>
+                      {images.map((image, index) => (
+                        <Pressable key={`${image.src}-${index}`} onPress={() => setSelectedImage(index)} style={[styles.thumb, index === selectedImage && styles.thumbActive]}>
+                          {image.src ? <Image source={{ uri: image.src }} style={styles.image} /> : null}
+                        </Pressable>
+                      ))}
+                    </ScrollView>
+                  ) : null}
+                </View>
+
+                <View style={styles.info}>
+                  <Text style={styles.title}>{book.title}</Text>
+                  <Text style={styles.author}>by <Text style={styles.authorName}>{book.vendor}</Text></Text>
+                  <View style={styles.priceRow}>
+                    <Text style={styles.price}>{formatMoney(book.price)}</Text>
+                    {off > 0 ? <><Text style={styles.compare}>{formatMoney(book.compareAtPrice)}</Text><Text style={styles.save}>Save {off}%</Text></> : null}
+                  </View>
+                  <Text style={[styles.stock, !book.availableForSale && styles.outOfStock]}>{book.availableForSale ? "In stock · Delivery across India" : "Currently out of stock"}</Text>
+
+                  <View style={styles.shelfBox}>
+                    <Text style={styles.shelfTitle}>Add to My Books</Text>
+                    <View style={styles.shelfRow}>
+                      {(["want", "reading", "read"] as ShelfStatus[]).map((item) => (
+                        <Pressable key={item} onPress={() => chooseShelf(item)} style={[styles.shelfChip, status === item && styles.shelfChipActive]} testID={`shelf-${item}`}>
+                          {status === item ? <Ionicons name="checkmark" size={14} color={colors.onBrandPrimary} /> : null}
+                          <Text style={[styles.shelfChipText, status === item && styles.shelfChipTextActive]}>{shelfLabels[item]}</Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  </View>
+
+                  {book.description ? (
+                    <View style={styles.block}>
+                      <Text style={styles.blockTitle}>About this book</Text>
+                      <Text style={styles.description} numberOfLines={expanded ? undefined : 6}>{book.description}</Text>
+                      {book.description.length > 280 ? <Pressable onPress={() => setExpanded(!expanded)}><Text style={styles.more}>{expanded ? "Show less" : "Read more"}</Text></Pressable> : null}
+                    </View>
+                  ) : null}
+
+                  <View style={styles.block}>
+                    <Text style={styles.blockTitle}>Book details</Text>
+                    <Detail label="Author / Publisher" value={book.vendor} />
+                    {book.productType ? <Detail label="Category" value={book.productType} /> : null}
+                    {book.variants.length > 1 ? <Detail label="Editions" value={book.variants.map((v) => v.title).join(", ")} /> : null}
+                  </View>
+                  {message ? <Text style={[styles.message, addToBag.isError && styles.messageError]}>{message}</Text> : null}
+                </View>
+              </View>
+            </Page>
+          </ScrollView>
+
+          <View style={[styles.buyBar, { paddingBottom: Math.max(insets.bottom, 10) }]}>
+            <Page>
+              <View style={styles.buyRow}>
+                <Pressable disabled={!book.availableForSale || addToBag.isPending} onPress={() => add(false)} style={({ pressed }) => [styles.secondaryButton, !book.availableForSale && styles.disabled, pressed && styles.pressed]} testID="add-to-bag">
+                  <Ionicons name="bag-add-outline" size={19} color={colors.brandPrimary} />
+                  <Text style={styles.secondaryText}>Add to bag</Text>
+                </Pressable>
+                <Pressable disabled={!book.availableForSale || addToBag.isPending} onPress={() => add(true)} style={({ pressed }) => [styles.primaryButton, !book.availableForSale && styles.disabled, pressed && styles.pressed]} testID="buy-now">
+                  {addToBag.isPending ? <ActivityIndicator color={colors.onBrandPrimary} /> : <Text style={styles.primaryText}>{book.availableForSale ? "Buy now" : "Out of stock"}</Text>}
+                </Pressable>
+              </View>
+            </Page>
+          </View>
+        </>
+      ) : null}
+    </View>
+  );
+}
+
+function Detail({ label, value }: { label: string; value: string }) {
+  const styles = useStyles();
+  return <View style={styles.detail}><Text style={styles.detailLabel}>{label}</Text><Text style={styles.detailValue}>{value}</Text></View>;
 }
 
 const useStyles = makeStyles((colors) => ({
-  root: { flex: 1, backgroundColor: colors.surface }, content: { paddingBottom: 36, gap: 16 }, back: { marginHorizontal: 20, minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6 }, backText: { color: colors.brandPrimary, fontSize: 13, fontWeight: "800" }, loader: { marginVertical: 80 }, empty: { padding: 60, alignItems: "center" }, emptyTitle: { color: colors.onSurface, fontSize: 18, fontWeight: "800" }, gallery: { gap: 12 }, mainImage: { marginHorizontal: 20, height: 390, borderRadius: 22, backgroundColor: colors.surfaceSecondary, alignItems: "center", justifyContent: "center", overflow: "hidden" }, image: { width: "100%", height: "100%" }, thumbs: { paddingHorizontal: 20, gap: 10 }, thumb: { width: 60, height: 72, borderRadius: 9, overflow: "hidden", backgroundColor: colors.surfaceTertiary, borderWidth: 1, borderColor: colors.border }, selectedThumb: { borderColor: colors.brandPrimary, borderWidth: 2 }, thumbImage: { width: "100%", height: "100%" }, titleRow: { marginHorizontal: 20, flexDirection: "row", alignItems: "flex-start", gap: 10 }, titleCopy: { flex: 1, gap: 7 }, wishlist: { width: 46, height: 46, borderRadius: 23, backgroundColor: colors.surfaceSecondary, alignItems: "center", justifyContent: "center" }, category: { color: colors.brandPrimary, fontSize: 11, fontWeight: "800", letterSpacing: 1.6 }, title: { color: colors.onSurface, fontSize: 30, lineHeight: 35, fontWeight: "800" }, author: { marginHorizontal: 20, color: colors.muted, fontSize: 14 }, priceRow: { marginHorizontal: 20, flexDirection: "row", alignItems: "center", gap: 9 }, price: { color: colors.brandPrimary, fontSize: 22, fontWeight: "800" }, compare: { color: colors.muted, textDecorationLine: "line-through", fontSize: 14 }, description: { marginHorizontal: 20, color: colors.onSurfaceSecondary, fontSize: 15, lineHeight: 23 }, details: { marginHorizontal: 20, backgroundColor: colors.surfaceSecondary, borderRadius: 16, padding: 17, gap: 10 }, detailsTitle: { color: colors.onSurface, fontSize: 16, fontWeight: "800" }, detailLine: { color: colors.muted, fontSize: 13 }, detailValue: { color: colors.onSurfaceSecondary, fontWeight: "700" }, primaryButton: { marginHorizontal: 20, minHeight: 54, borderRadius: 27, backgroundColor: colors.brandPrimary, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 9 }, primaryButtonText: { color: colors.onBrandPrimary, fontSize: 15, fontWeight: "800" }, disabled: { opacity: 0.5 }, pressed: { opacity: 0.8 }, message: { marginHorizontal: 20, color: colors.success, textAlign: "center", fontSize: 13, fontWeight: "700" },
+  root: { flex: 1, backgroundColor: colors.surface },
+  loader: { marginVertical: 80 },
+  content: { paddingBottom: 24 },
+  layout: { gap: 18 },
+  layoutWide: { flexDirection: "row", paddingTop: 20, gap: 32 },
+  gallery: { gap: 10 },
+  galleryWide: { width: 380 },
+  mainImage: { marginHorizontal: PAGE_PADDING, marginTop: 12, height: 380, borderRadius: 12, backgroundColor: colors.surfaceSecondary, alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  image: { width: "100%", height: "100%" },
+  offBadge: { position: "absolute", top: 14, left: 0, backgroundColor: colors.sale, paddingHorizontal: 9, paddingVertical: 4, borderTopRightRadius: 6, borderBottomRightRadius: 6 },
+  offText: { color: colors.onSale, fontSize: 12, fontWeight: "800" },
+  heart: { position: "absolute", top: 10, right: 10, width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.border },
+  thumbs: { paddingHorizontal: PAGE_PADDING, gap: 8 },
+  thumb: { width: 54, height: 70, borderRadius: 6, overflow: "hidden", backgroundColor: colors.surfaceTertiary, borderWidth: 1, borderColor: colors.border },
+  thumbActive: { borderColor: colors.brandPrimary, borderWidth: 2 },
+  info: { flex: 1, paddingHorizontal: PAGE_PADDING, gap: 8 },
+  title: { color: colors.onSurface, fontSize: 23, lineHeight: 29, fontWeight: "800" },
+  author: { color: colors.muted, fontSize: 14 },
+  authorName: { color: colors.brandPrimary, fontWeight: "700" },
+  priceRow: { flexDirection: "row", alignItems: "baseline", gap: 9, marginTop: 6, flexWrap: "wrap" },
+  price: { color: colors.onSurface, fontSize: 25, fontWeight: "800" },
+  compare: { color: colors.muted, fontSize: 15, textDecorationLine: "line-through" },
+  save: { color: colors.sale, fontSize: 14, fontWeight: "800" },
+  stock: { color: colors.success, fontSize: 13, fontWeight: "700" },
+  outOfStock: { color: colors.error },
+  shelfBox: { marginTop: 10, borderRadius: 12, backgroundColor: colors.surfaceSecondary, padding: 12, gap: 9 },
+  shelfTitle: { color: colors.onSurface, fontSize: 14, fontWeight: "800" },
+  shelfRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  shelfChip: { flexDirection: "row", alignItems: "center", gap: 4, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, paddingHorizontal: 12, minHeight: 34 },
+  shelfChipActive: { backgroundColor: colors.brandPrimary, borderColor: colors.brandPrimary },
+  shelfChipText: { color: colors.onSurfaceSecondary, fontSize: 12.5, fontWeight: "700" },
+  shelfChipTextActive: { color: colors.onBrandPrimary },
+  block: { marginTop: 12, gap: 8 },
+  blockTitle: { color: colors.onSurface, fontSize: 16, fontWeight: "800" },
+  description: { color: colors.onSurfaceSecondary, fontSize: 14.5, lineHeight: 22 },
+  more: { color: colors.brandPrimary, fontSize: 13, fontWeight: "800" },
+  detail: { flexDirection: "row", gap: 10, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.divider },
+  detailLabel: { width: 130, color: colors.muted, fontSize: 13 },
+  detailValue: { flex: 1, color: colors.onSurface, fontSize: 13, fontWeight: "600" },
+  message: { marginTop: 8, color: colors.success, fontSize: 13, fontWeight: "700" },
+  messageError: { color: colors.error },
+  buyBar: { borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.surface, paddingTop: 10 },
+  buyRow: { flexDirection: "row", gap: 10, paddingHorizontal: PAGE_PADDING },
+  secondaryButton: { flex: 1, minHeight: 50, borderRadius: 10, borderWidth: 1.5, borderColor: colors.brandPrimary, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7 },
+  secondaryText: { color: colors.brandPrimary, fontSize: 15, fontWeight: "800" },
+  primaryButton: { flex: 1, minHeight: 50, borderRadius: 10, backgroundColor: colors.brandPrimary, alignItems: "center", justifyContent: "center" },
+  primaryText: { color: colors.onBrandPrimary, fontSize: 15, fontWeight: "800" },
+  disabled: { opacity: 0.45 },
+  pressed: { opacity: 0.8 },
 }));
