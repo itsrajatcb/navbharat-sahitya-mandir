@@ -1,200 +1,132 @@
-# expo
+# Navbharat Sahitya Mandir: Shop App
 
-A small starter for a mobile app with a backend: **FastAPI with MongoDB**
-behind an **Expo + expo-router** app in strict TypeScript. The app runs as a
-web preview in the browser, in Expo Go on a phone, and as a native build.
-Nothing app-specific is built yet; it is a skeleton to build on.
-
-Versions are not written down here. Every package is at whatever
-`package.json` pins; open that file only when a version actually matters.
-
-## Layout
+A bookshop app for Navbharat Sahitya Mandir. It runs as a **website**, an **Android app** and an **iPhone app**.
+Your books, prices, stock, discount codes, checkout and payments all come from your **Shopify** store,
+so you keep managing everything in Shopify as usual.
 
 ```
-expo/
-  backend/   FastAPI + motor (async MongoDB) + Pydantic v2 — python, /root/.venv
-  frontend/  Expo + expo-router (file-based routes under app/)
-  memory/    test_credentials.md — logins the testing subagent reads
-  tests/     backend pytest package
+navbharat-sahitya-mandir/
+  backend/     Small Python API (FastAPI) that talks to Shopify
+  frontend/    The app (Expo / React Native): screens for home, browse, book, bag, wishlist, account
+  render.yaml  One-click hosting setup for Render.com (backend + website)
 ```
 
-## Running
+How it fits together:
 
-Supervisor runs everything in the pod (see "Pod conventions"). By hand, from
-two terminals:
+```
+Customer (website / Android / iPhone)  →  backend (Render)  →  Shopify Storefront API
+                                    Checkout button → Shopify's own secure checkout page
+```
+
+---
+
+## Step 1: Get your Shopify details (about 10 minutes)
+
+You need two things from Shopify:
+
+1. **Store domain**, e.g. `navbharat-books.myshopify.com`
+   (Shopify admin → Settings → Domains shows the `.myshopify.com` address.)
+2. **Storefront API access token**
+   - Easiest: install Shopify's free **Headless** sales channel from the Shopify App Store,
+     create a storefront, and copy the **public access token**.
+   - Or: Settings → Apps and sales channels → Develop apps → Create an app →
+     Configure **Storefront API** scopes (product listings, checkouts, customers) → Install → copy the
+     **Storefront API access token**.
+   - Use the *Storefront* token. Never use the *Admin API* token here.
+
+Also check, before going live:
+- The store is on a **paid Shopify plan** and the **online store password is removed**, or checkout will not open for customers.
+- **Payments** are set up (Settings → Payments), and **shipping rates** are set (Settings → Shipping).
+- The app's home screen says *"Free shipping across India on 3+ books"* and *"Est. 1967"*. Make sure these
+  match your real shipping rules, or edit them in `frontend/app/index.tsx` and `frontend/app/cart.tsx`.
+
+## Step 2: Put the code on GitHub
+
+Use Git or GitHub Desktop rather than the website's drag-and-drop upload. Drag-and-drop skips hidden files
+like `.gitignore`, which is what keeps your secrets out of GitHub.
+
+**Never upload a file named `.env`.** Only the `.env.example` templates belong on GitHub.
+
+## Step 3: Put the backend and website online with Render (about 15 minutes)
+
+1. Create a free account at **render.com** and connect your GitHub.
+2. Click **New → Blueprint**, choose this repository, and click **Apply**. Render reads `render.yaml`
+   and creates two services:
+   - `navbharat-api`: the backend
+   - `navbharat-web`: the website
+3. When it asks for values, fill in:
+   - `SHOPIFY_STORE_DOMAIN`: from Step 1
+   - `SHOPIFY_STOREFRONT_ACCESS_TOKEN`: from Step 1
+   - `EXPO_PUBLIC_BACKEND_URL`: put `https://navbharat-api.onrender.com` for now
+4. When `navbharat-api` finishes, open its page and copy its real address (top of the page).
+   Open `https://<that-address>/api/storefront/home` in a browser. You should see your books as text (JSON).
+5. If the address is different from what you typed in step 3, go to **navbharat-web → Environment**,
+   correct `EXPO_PUBLIC_BACKEND_URL` (no `/api` and no `/` at the end), then **Manual Deploy → Clear cache & deploy**.
+6. Open the `navbharat-web` address. Your shop is live.
+
+**Important about the free plan:** Render's free backend goes to sleep after 15 minutes with no visitors, and the next
+visitor waits about a minute. That's fine for testing. For a real launch, change `navbharat-api` to the
+**Starter** plan (paid, always on). The website itself stays free.
+
+**Your own domain:** in `navbharat-web → Settings → Custom Domains`, add e.g. `app.navbharatsahitya.com` and
+follow the DNS instructions. Once it works, set `ALLOWED_ORIGINS` on `navbharat-api` to that address (optional, tighter security).
+
+## Step 4: Android and iPhone apps (when the website works)
+
+Build with Expo's EAS service, from a computer with Node.js 22 installed:
 
 ```bash
-cd backend && uvicorn server:app --host 0.0.0.0 --port 8001 --reload   # http://localhost:8001
-cd frontend && yarn expo start --port 3000                             # web preview + Expo Go QR
+cd frontend
+yarn install
+npx eas-cli login                 # free Expo account
+npx eas-cli build:configure
+npx eas-cli env:create --name EXPO_PUBLIC_BACKEND_URL --value https://YOUR-API.onrender.com --environment production
+npx eas-cli build --platform android --profile production    # gives an .aab file for Google Play
+npx eas-cli build --platform ios --profile production        # needs an Apple Developer account
 ```
 
-## How the app reaches the backend
+- **Google Play:** needs a Google Play Console account (one-time fee). Upload the `.aab`, add screenshots, a privacy
+  policy link and the store listing, then submit for review.
+- **Apple App Store:** needs an Apple Developer Program membership (yearly fee) and App Store review.
+- The app ID is `com.navbharatsahitya.books` (in `frontend/app.json`). **Change it now if you want a different one.**
+  It can't be changed after the first upload to either store.
+- The app icon, splash screen and favicon use the Navbharat logo (`frontend/assets/images/`). They were made from a
+  512px file. For the sharpest store icons, replace `icon.png` with a 1024×1024 version of the logo if you have one.
 
-Every backend route lives under `/api`, because the backend mounts one
-`APIRouter(prefix="/api")`. The public preview URL sits in front of both
-servers: `/api/*` is forwarded to the backend on `8001`, everything else to
-Metro on `3000`.
+## Known limitation: customer login
 
-The app reads that URL from `EXPO_PUBLIC_BACKEND_URL` in its `.env` (filled in
-by the platform) and calls `EXPO_PUBLIC_BACKEND_URL + "/api/..."`. The URL has
-to be absolute because the same bundle runs on a phone in Expo Go, where a
-relative `/api` has nothing to reach. So: never `localhost`, never a port,
-never a relative path. Only `EXPO_PUBLIC_*` names are visible to the app, and
-Metro bakes their values in at bundle time, so a `.env` change takes effect
-only after you restart the Metro program (`expo`).
+The **Account** screen (sign in / register / order history) uses Shopify's *legacy customer accounts*.
+Shopify deprecated these in February 2026 and will announce a final shutdown date.
 
-## Backend
+- Check Shopify admin → **Settings → Customer accounts**. If it says **Legacy**, login works for now.
+- If your store uses the **new customer accounts**, the Account screen's login won't work. Shopping, the bag and
+  checkout still work, and customers can sign in during Shopify checkout. The long-term fix is to switch
+  the Account screen to Shopify's *Customer Account API*, or to have it open your store's account page.
 
-FastAPI, async throughout. The venv is `/root/.venv` (`python` on PATH);
-dependencies come from `backend/requirements.txt`.
-
-- **Entry point.** `backend/server.py` creates `app`, creates
-  `api_router = APIRouter(prefix="/api")`, registers routes **on the router**,
-  then calls `app.include_router(api_router)`. CORS is open. Never attach a
-  route to `app` directly; it lands outside `/api` and the phone cannot reach
-  it.
-- **The route pattern.** Copy the `status` route: a Pydantic model for the
-  body and one for the response (`StatusCheckCreate`, `StatusCheck`), an
-  `async def` handler decorated with
-  `@api_router.post("/status", response_model=StatusCheck)`, and an awaited
-  motor call inside. FastAPI validates the body before your handler runs; a bad
-  body gets an automatic `422` with `{"detail": [...]}`.
-- **Growing.** When `server.py` gets crowded, move models to `backend/models/`
-  and routes to `backend/routers/`, one module per resource, each exporting an
-  `APIRouter` that `server.py` mounts with `api_router.include_router(...)`.
-- **MongoDB.** `server.py` creates `client = AsyncIOMotorClient(MONGO_URL)` and
-  `db = client[DB_NAME]`; routers import `db` from there (or from
-  `backend/lib/db.py` once you split files). Collections are attributes:
-  `await db.status_checks.find({}, {"_id": 0}).sort("timestamp", -1).limit(limit).to_list(limit)`.
-  Every query's index goes in `INDEXES` next to `db`. Motor connects
-  lazily, so importing `server` never waits on Mongo.
-- **Ids.** Documents use a string `id` from `uuid4`, not `ObjectId`, which
-  cannot be turned into JSON. Keep the `uuid4` default-factory pattern and
-  leave `_id` out of every response.
-- **Config.** `backend/.env` holds `MONGO_URL` and `DB_NAME`, loaded with
-  `python-dotenv`. Mongo runs in the pod, so `MONGO_URL` is `localhost`. Add
-  new secrets here and read them with `os.environ`.
-- **Dates.** Store aware UTC (`datetime.now(timezone.utc)`, never `utcnow()`);
-  motor returns datetimes without a timezone, so attach one before comparing.
-- **Quick check.** `cd /app/backend && python -c 'import server'` catches
-  syntax and import errors without waiting for the supervisor log.
-
-## Frontend
-
-- The app is built with Expo, React Native and React, written in strict
-  TypeScript. The version is as per mentioned in `package.json`. Check there
-  if it matters. Metro, the dev server, listens on port `3000` and
-  does two jobs at once: it serves the web preview you see in the browser, and
-  it serves the manifest that Expo Go downloads when a phone scans the QR
-  code. The import alias `@/*` points at the root of the app folder, so
-  `@/src/theme` means `frontend/src/theme.ts`.
-- **Routing** is expo-router, file-based: every file under `app/` is a screen
-  (`app/profile/settings.tsx` is `/profile/settings`), `_layout.tsx` files
-  define navigators, typed routes are on. Non-screen code (components, hooks,
-  the API module, utilities) goes under `src/`. `app/index.tsx` is a
-  placeholder; replace it.
-- **Root layout.** `app/_layout.tsx` wraps the app in `ErrorBoundary` →
-  `QueryClientProvider` → `KeyboardProvider` → `<Stack>`. Keep those when you
-  rewrite it; add your route groups and login gating inside the `Stack`.
-- **Theme.** `src/theme.ts` holds the color tokens (keys match the `color`
-  block of `/app/design_guidelines.json`), `useTheme()` and `makeStyles()`.
-  Every color in a `.tsx` file comes from it; see `TEMPLATE.md` §5.
-- **Storage.** `import { storage } from "@/src/utils/storage"`: `getItem`,
-  `setItem`, `removeItem` for ordinary data; `secureGet`, `secureSet`,
-  `secureRemove` for tokens. Never import AsyncStorage, SecureStore, MMKV or
-  `expo-sqlite/kv-store` directly.
-- **Uploads.** `import { uploadForm } from "@/src/utils/upload"` for every
-  file upload: `uploadForm(url, { fields, files: { image: { uri, name, mimeType } } })`.
-  Never append `{ uri, name, type }` to a `FormData` yourself and never set
-  `Content-Type`; that passes in the web preview and throws
-  `Unsupported FormDataPart implementation` on a phone (see `TEMPLATE.md` §9).
-- **Data.** TanStack Query is wired (`src/query-client.ts`, provider in the
-  root layout). Use `useQuery` and `useMutation` against one typed API module
-  (`src/api.ts`, see `TEMPLATE.md` §4), not fetch inside `useEffect`. Nothing
-  generates types across the Python boundary: write a TypeScript interface
-  mirroring each Pydantic model and change both in the same edit.
-- **Error boundary.** `src/components/error-boundary.tsx` is mounted once at
-  the root; a render crash shows a reload screen instead of a blank app. Do not
-  add more.
-- **testIDs.** `constants/testIds/` is the registry (`auth.js` ships); one file
-  per feature, re-exported from `index.js`. React Native uses `testID`, with
-  kebab-case values by role.
-- **`app.json`** is yours: name, slug, scheme, icon/splash, plugins,
-  permissions. `ios.bundleIdentifier` and `android.package` are set by the
-  platform; leave them unless the user asks.
-- **Packages.** `yarn expo install <package>` for SDK-matched versions. Never
-  npm; avoid plain `yarn add` for Expo/RN packages. The `preinstall` guard
-  refuses `expo-av`, `expo-barcode-scanner`, `expo-background-fetch` and
-  `expo-file-system/legacy`.
-
-## TypeScript
-
-`tsconfig.json` extends `expo/tsconfig.base` with `strict: true`. In the pod:
+## Running it on your own computer (optional)
 
 ```bash
-cd /app/frontend && yarn tsc --noEmit
+# Backend (Python 3.11+)
+cd backend
+cp .env.example .env          # then fill in your Shopify values
+pip install -r requirements.txt
+uvicorn server:app --port 8001 --reload
+
+# App (Node.js 22, in a second terminal)
+cd frontend
+cp .env.example .env          # set EXPO_PUBLIC_BACKEND_URL=http://localhost:8001 (web only)
+yarn install
+yarn web                      # opens the website version
 ```
 
-Metro only transpiles, so this is the only place type errors show up. Lint
-with `yarn lint` from the same directory (`expo lint`).
+## What was changed from the Emergent export
 
-## When the build is complete (tier 1)
-
-Run three checks once, in the same turn: a curl smoke over the key `/api`
-endpoints through `EXPO_PUBLIC_BACKEND_URL` (status plus one field, and one
-request that should fail); `yarn tsc --noEmit` from the app dir; and one
-happy-path walk through the core journey on the web preview at a phone
-viewport. All clean → restart Metro and finish. Any failure is a real bug: fix
-it, re-run that check, then hand over to the testing subagent. No typecheck,
-lint or smoke passes while still building; tier 1 runs exactly once.
-
-## Testing
-
-**Backend (pytest).** Specs in `tests/` at the template root as `test_*.py`.
-The ini lives in `backend/`, so pass it explicitly or its settings are skipped:
-
-```bash
-cd /app && pytest -c backend/pytest.ini tests
-```
-
-`backend/pytest.ini` sets `addopts = -n 2 --dist loadscope`, so tests already
-run in parallel; do not pass your own `-n`. Serial is `-n 0`, never
-`-p no:xdist` (it errors, because `addopts` still passes `-n`). Tests hit the
-live uvicorn process on `8001`, the same app the preview shows.
-
-**Frontend (web preview).** The testing subagent drives `http://localhost:3000`
-with Playwright at a phone viewport and writes
-`/app/test_reports/iteration_N.json`. It cannot open Expo Go, so native-only
-chrome (native tabs, SF Symbols, permission prompts) is checked by following
-`TEMPLATE.md` §6 to §8, not by screenshot. Give it every login through
-`memory/test_credentials.md`.
-
-## Pod conventions
-
-In the Emergent pod this template runs under supervisord; these override the
-local-run notes above.
-
-- Programs: `expo` (Metro, `/app/frontend`), `backend` (uvicorn,
-  `/app/backend`), `mongodb`. After changing
-  `.env` or `app.json`, or installing a dependency, restart and wait:
-
-  ```bash
-  sudo supervisorctl restart expo backend
-  for i in $(seq 60); do curl -sf http://localhost:8001/api/ >/dev/null && break; sleep 1; done
-  for i in $(seq 90); do curl -s -m 2 http://localhost:3000/status | grep -q 'packager-status:running' && break; sleep 2; done
-  ```
-
-- Status only after a restart you triggered: `sudo supervisorctl status expo
-  backend`. Logs: `/var/log/supervisor/expo.err.log`,
-  `expo.out.log`, `backend.err.log`, `backend.out.log`.
-- In a browser, open the preview URL. On a phone,
-  scan the Expo Go QR code. The backend answers on `8001` directly, or through
-  the preview URL under `/api`.
-- Mongo runs in the pod (`mongod --bind_ip_all`); `MONGO_URL` is `localhost`.
-- Both servers reload on code edits (Fast Refresh, uvicorn `--reload`), so
-  normal iteration needs no restart. You still restart after `.env`,
-  `app.json` or package changes, and always restart Metro before handing the
-  preview back to the user.
-- Protected, never edit (relative to the app dir): `metro.config.js`,
-  `scripts/**`, `tsconfig.json`, `eslint.config.js`, the platform keys in
-  `.env`, and `backend/pytest.ini`. Never create `eas.json`.
+- Removed `emergentintegrations` and unused packages from `backend/requirements.txt` (they only exist inside Emergent and stopped installation anywhere else).
+- Pages load much faster: product images now come straight from Shopify's image servers instead of every image being downloaded and converted on each request (the home page took about 12 seconds before).
+- The backend no longer freezes for everyone while one Shopify request is in progress.
+- Fixed `yarn install` failing because the install-check script lost its permission during upload.
+- Fixed a struck-through "₹ 0" showing next to books that have no compare-at price.
+- Fixed the empty-bag icon (invalid icon name) and the search box firing a request on every keystroke.
+- Replaced Emergent's logo with the Navbharat logo in the app icon, splash screen and favicon; set the app name, page title and app ID to Navbharat's own.
+- Shopify API version updated to `2026-10`. Shopify supports each version for about a year; update `SHOPIFY_API_VERSION` once a year.
+- Added `render.yaml`, `.env.example` files, and made `.gitignore` block `.env` secrets.

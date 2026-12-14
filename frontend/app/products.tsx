@@ -19,7 +19,19 @@ export default function ProductsScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  useEffect(() => { setLoading(true); api.products(search, sort).then((data) => setProducts(data.products)).catch((err) => setError(err.message)).finally(() => setLoading(false)); }, [search, sort]);
+  useEffect(() => {
+    // Wait until typing pauses, and ignore replies to older searches.
+    let active = true;
+    const timer = setTimeout(() => {
+      setLoading(true);
+      setError("");
+      api.products(search, sort)
+        .then((data) => { if (active) setProducts(data.products); })
+        .catch((err) => { if (active) setError(err.message); })
+        .finally(() => { if (active) setLoading(false); });
+    }, 350);
+    return () => { active = false; clearTimeout(timer); };
+  }, [search, sort]);
 
   return <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom }]}><ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}><Header title="Browse books" onSearch={setSearch} /><View style={styles.filters}><View style={styles.filterSearch}><Ionicons name="search-outline" size={18} color={colors.muted} /><TextInput value={search} onChangeText={setSearch} placeholder="Search title, author, ISBN" placeholderTextColor={colors.muted} style={styles.input} /></View><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sortRow}>{[{ key: "newest", label: "Newest" }, { key: "popular", label: "Popular" }, { key: "price", label: "Price" }, { key: "title", label: "A–Z" }].map((item) => <Pressable key={item.key} onPress={() => setSort(item.key)} style={[styles.chip, sort === item.key && styles.activeChip]}><Text style={[styles.chipText, sort === item.key && styles.activeChipText]}>{item.label}</Text></Pressable>)}</ScrollView></View><View style={styles.resultsHeader}><Text style={styles.resultsTitle}>{search ? `Results for “${search}”` : "All books"}</Text><Text style={styles.resultsMeta}>{products.length} titles</Text></View>{loading ? <ActivityIndicator color={colors.brandPrimary} size="large" style={styles.loader} /> : error ? <View style={styles.error}><Text style={styles.errorText}>{error}</Text></View> : <View style={styles.grid}>{products.map((product) => <ProductCard key={product.id} product={product} />)}</View>}{!loading && !products.length && !error ? <View style={styles.empty}><Ionicons name="book-outline" size={36} color={colors.brandPrimary} /><Text style={styles.emptyTitle}>No books found</Text><Text style={styles.emptyText}>Try a different title, author, or collection.</Text></View> : null}<Pressable onPress={() => router.push("/")} style={styles.back}><Ionicons name="arrow-back" size={16} color={colors.brandPrimary} /><Text style={styles.backText}>Back to home</Text></Pressable></ScrollView></View>;
 }

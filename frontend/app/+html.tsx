@@ -12,6 +12,9 @@ export default function Root({ children }: PropsWithChildren) {
           name="viewport"
           content="width=device-width, initial-scale=1, shrink-to-fit=no"
         />
+        <title>Navbharat Sahitya Mandir | Gujarati Books Since 1967</title>
+        <meta name="description" content="Shop Gujarati literature from Navbharat Sahitya Mandir: novels, biographies and classics, delivered across India." />
+        <meta name="theme-color" content="#711F2B" />
         {/*
           Disable body scrolling on web to make ScrollView components work correctly.
           If you want to enable scrolling, remove `ScrollViewStyleReset` and

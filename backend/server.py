@@ -1,4 +1,3 @@
-import base64
 import logging
 import os
 from pathlib import Path
@@ -24,7 +23,7 @@ def shopify_endpoint() -> str:
         raise HTTPException(status_code=503, detail="Shopify store is not configured")
     if "." not in domain:
         domain = f"{domain}.myshopify.com"
-    version = os.getenv("SHOPIFY_API_VERSION", "2026-01")
+    version = os.getenv("SHOPIFY_API_VERSION", "2026-10")
     return f"https://{domain}/api/{version}/graphql.json"
 
 
@@ -50,22 +49,29 @@ def shopify_graphql(query: str, variables: Optional[dict[str, Any]] = None) -> d
     return payload.get("data", {})
 
 
-def image_data(url: Optional[str]) -> Optional[str]:
+def image_data(url: Optional[str], width: int = 600) -> Optional[str]:
+    """Return the Shopify CDN URL, resized. Shopify serves these publicly and fast,
+    so there is no need to download and base64-encode every image on each request."""
     if not url:
         return None
-    try:
-        response = requests.get(url, timeout=8)
-        response.raise_for_status()
-        mime = response.headers.get("content-type", "image/jpeg").split(";")[0]
-        return f"data:{mime};base64,{base64.b64encode(response.content).decode('ascii')}"
-    except requests.RequestException:
-        return None
+    joiner = "&" if "?" in url else "?"
+    return f"{url}{joiner}width={width}"
 
 
 def money(value: Optional[dict[str, str]]) -> Optional[dict[str, str]]:
     if not value:
         return None
     return {"amount": value.get("amount", "0"), "currencyCode": value.get("currencyCode", "INR")}
+
+
+def compare_price(compare: Optional[dict[str, str]], price: Optional[dict[str, str]]) -> Optional[dict[str, str]]:
+    """Shopify sends 0.0 when no compare-at price is set; only show a real, higher price."""
+    try:
+        if compare and float(compare.get("amount", 0)) > float((price or {}).get("amount", 0)):
+            return money(compare)
+    except (TypeError, ValueError):
+        pass
+    return None
 
 
 def product_card(product: dict[str, Any]) -> dict[str, Any]:
@@ -82,7 +88,7 @@ def product_card(product: dict[str, Any]) -> dict[str, Any]:
         "productType": product.get("productType", "Books"),
         "tags": product.get("tags", []),
         "price": money(price_range.get("minVariantPrice")),
-        "compareAtPrice": money(compare_range.get("minVariantPrice")),
+        "compareAtPrice": compare_price(compare_range.get("minVariantPrice"), price_range.get("minVariantPrice")),
         "availableForSale": any(item.get("availableForSale", False) for item in variants) if variants else True,
         "inventory": product.get("totalInventory"),
         "image": {"src": image_data(featured.get("url")), "alt": featured.get("altText") or product.get("title")},
@@ -119,7 +125,7 @@ async def root():
 
 
 @api_router.get("/storefront/home")
-async def storefront_home():
+def storefront_home():
     data = shopify_graphql(
         f"""query Home($first: Int!) {{
           products(first: $first, sortKey: CREATED_AT, reverse: true) {{ nodes {{ {PRODUCT_FIELDS} }} }}
@@ -142,7 +148,7 @@ async def storefront_home():
 
 
 @api_router.get("/storefront/products")
-async def storefront_products(
+def storefront_products(
     search: str = Query(""),
     sort: str = Query("newest"),
     first: int = Query(24, ge=1, le=50),
@@ -162,7 +168,7 @@ async def storefront_products(
 
 
 @api_router.get("/storefront/products/{handle}")
-async def storefront_product(handle: str):
+def storefront_product(handle: str):
     data = shopify_graphql(
         f"""query Product($handle: String!) {{ product(handle: $handle) {{ {PRODUCT_FIELDS}
           images(first: 8) {{ nodes {{ url altText }} }} options {{ id name values }} }} }}""",
@@ -245,7 +251,7 @@ def cart_mutation(operation: str, variables: dict[str, Any]) -> dict[str, Any]:
 
 
 @api_router.post("/cart")
-async def create_cart(input: CartCreateInput):
+def create_cart(input: CartCreateInput):
     data = shopify_graphql(
         f"""mutation CreateCart($lines: [CartLineInput!]) {{
           cartCreate(input: {{ lines: $lines }}) {{ cart {{ {CART_FIELDS} }} userErrors {{ field message }} }}
@@ -259,7 +265,7 @@ async def create_cart(input: CartCreateInput):
 
 
 @api_router.get("/cart/{cart_id:path}")
-async def get_cart(cart_id: str):
+def get_cart(cart_id: str):
     data = shopify_graphql(f"query Cart($id: ID!) {{ cart(id: $id) {{ {CART_FIELDS} }} }}", {"id": cart_id})
     if not data.get("cart"):
         raise HTTPException(status_code=404, detail="Cart not found")
@@ -267,17 +273,17 @@ async def get_cart(cart_id: str):
 
 
 @api_router.post("/cart/{cart_id:path}/lines")
-async def add_cart_lines(cart_id: str, input: CartCreateInput):
+def add_cart_lines(cart_id: str, input: CartCreateInput):
     return cart_mutation("cartLinesAdd", {"cartId": cart_id, "lines": [item.model_dump() for item in input.lines]})
 
 
 @api_router.put("/cart/{cart_id:path}/lines")
-async def update_cart_lines(cart_id: str, input: CartUpdateInput):
+def update_cart_lines(cart_id: str, input: CartUpdateInput):
     return cart_mutation("cartLinesUpdate", {"cartId": cart_id, "lines": input.lines})
 
 
 @api_router.post("/cart/{cart_id:path}/discount")
-async def update_discount(cart_id: str, input: DiscountInput):
+def update_discount(cart_id: str, input: DiscountInput):
     data = shopify_graphql(
         f"""mutation Discount($cartId: ID!, $discountCodes: [String!]!) {{
           cartDiscountCodesUpdate(cartId: $cartId, discountCodes: $discountCodes) {{ cart {{ {CART_FIELDS} }} userErrors {{ field message }} }}
@@ -311,7 +317,7 @@ def user_errors(payload: dict[str, Any], key: str) -> None:
 
 
 @api_router.post("/auth/register")
-async def register_customer(input: CustomerCredentials):
+def register_customer(input: CustomerCredentials):
     data = shopify_graphql(
         """mutation Register($input: CustomerCreateInput!) { customerCreate(input: $input) { customer { id email firstName lastName } customerUserErrors { field message } } }""",
         {"input": input.model_dump(exclude_none=True)},
@@ -322,7 +328,7 @@ async def register_customer(input: CustomerCredentials):
 
 
 @api_router.post("/auth/login")
-async def login_customer(input: CustomerCredentials):
+def login_customer(input: CustomerCredentials):
     data = shopify_graphql(
         """mutation Login($input: CustomerAccessTokenCreateInput!) { customerAccessTokenCreate(input: $input) { customerAccessToken { accessToken expiresAt } customerUserErrors { field message } } }""",
         {"input": {"email": input.email, "password": input.password}},
@@ -342,7 +348,7 @@ def require_token(authorization: Optional[str]) -> str:
 
 
 @api_router.get("/auth/me")
-async def get_customer(authorization: Optional[str] = Header(None)):
+def get_customer(authorization: Optional[str] = Header(None)):
     token = require_token(authorization)
     data = shopify_graphql(f"query Customer($token: String!) {{ customer(customerAccessToken: $token) {{ {CUSTOMER_FIELDS} }} }}", {"token": token})
     if not data.get("customer"):
@@ -351,7 +357,7 @@ async def get_customer(authorization: Optional[str] = Header(None)):
 
 
 @api_router.post("/auth/recover")
-async def recover_customer(input: dict[str, str]):
+def recover_customer(input: dict[str, str]):
     data = shopify_graphql(
         "mutation Recover($email: String!) { customerRecover(email: $email) { customerUserErrors { field message } } }",
         {"email": input.get("email", "")},
@@ -361,4 +367,5 @@ async def recover_customer(input: dict[str, str]):
 
 
 app.include_router(api_router)
-app.add_middleware(CORSMiddleware, allow_credentials=True, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+origins = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "*").split(",") if o.strip()]
+app.add_middleware(CORSMiddleware, allow_credentials=False, allow_origins=origins, allow_methods=["*"], allow_headers=["*"])

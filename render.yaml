@@ -1,0 +1,42 @@
+# Render Blueprint: deploys BOTH parts of the app from this GitHub repo.
+# On render.com: New > Blueprint > pick this repo > Apply. Fill in the values it asks for.
+services:
+  # 1) Backend API (talks to Shopify). Free plan sleeps after 15 idle minutes;
+  #    change plan to "starter" for a real launch so the shop never "wakes up" slowly.
+  - type: web
+    name: navbharat-api
+    runtime: python
+    rootDir: backend
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn server:app -k uvicorn.workers.UvicornWorker -w 2 -b 0.0.0.0:$PORT --timeout 60
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: SHOPIFY_STORE_DOMAIN
+        sync: false
+      - key: SHOPIFY_STOREFRONT_ACCESS_TOKEN
+        sync: false
+      - key: SHOPIFY_API_VERSION
+        value: 2026-10
+      - key: ALLOWED_ORIGINS
+        value: "*"
+
+  # 2) Website (the Expo app built for the web). Static sites are free and always on.
+  - type: web
+    name: navbharat-web
+    runtime: static
+    rootDir: frontend
+    buildCommand: yarn install --frozen-lockfile && yarn build:web
+    staticPublishPath: dist
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # The backend's address from step 1, e.g. https://navbharat-api.onrender.com
+      - key: EXPO_PUBLIC_BACKEND_URL
+        sync: false
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
