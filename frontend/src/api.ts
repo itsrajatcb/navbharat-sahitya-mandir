@@ -28,8 +28,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
-  home: () => request<{ products: Product[]; collections: { id: string; handle: string; title: string; description: string; image?: { src?: string | null; alt?: string } }[] }>("/storefront/home"),
-  products: (search = "", sort = "newest") => request<{ products: Product[]; pageInfo: { hasNextPage: boolean; endCursor?: string } }>(`/storefront/products?search=${encodeURIComponent(search)}&sort=${sort}`),
+  home: () => request<{ products: Product[]; bestsellers: Product[]; bestsellersHandle: string; collections: { id: string; handle: string; title: string; description: string; image?: { src?: string | null; alt?: string } }[] }>("/storefront/home"),
+  products: (search = "", sort = "newest", collection = "") => request<{ products: Product[]; pageInfo: { hasNextPage: boolean; endCursor?: string }; collection?: { handle: string; title: string } }>(`/storefront/products?search=${encodeURIComponent(search)}&sort=${sort}&collection=${encodeURIComponent(collection)}`),
   product: (handle: string) => request<Product>(`/storefront/products/${encodeURIComponent(handle)}`),
   cart: (id: string) => request<Cart>(`/cart/${encodeURIComponent(id)}`),
   createCart: (merchandiseId: string) => request<Cart>("/cart", { method: "POST", body: JSON.stringify({ lines: [{ merchandiseId, quantity: 1 }] }) }),

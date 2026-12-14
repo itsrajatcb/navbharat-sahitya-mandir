@@ -13,11 +13,13 @@ export default function HomeScreen() {
   const styles = useStyles();
   const { colors } = useTheme();
   const [products, setProducts] = useState<Product[]>([]);
+  const [bestsellers, setBestsellers] = useState<Product[]>([]);
+  const [bestsellersHandle, setBestsellersHandle] = useState("lifetime-best-sellers");
   const [collections, setCollections] = useState<{ id: string; handle: string; title: string; description: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  useEffect(() => { api.home().then((data) => { setProducts(data.products); setCollections(data.collections); }).catch((err) => setError(err.message)).finally(() => setLoading(false)); }, []);
+  useEffect(() => { api.home().then((data) => { setProducts(data.products); setBestsellers(data.bestsellers ?? []); setBestsellersHandle(data.bestsellersHandle || "lifetime-best-sellers"); setCollections(data.collections); }).catch((err) => setError(err.message)).finally(() => setLoading(false)); }, []);
 
   return (
     <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
@@ -35,9 +37,11 @@ export default function HomeScreen() {
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.carousel}>{products.slice(0, 8).map((product) => <ProductCard key={product.id} product={product} />)}</ScrollView>
           <View style={styles.editorNote}><Text style={styles.eyebrow}>EDITOR’S SHELF</Text><Text style={styles.noteTitle}>Beloved voices, new perspectives.</Text><Text style={styles.noteBody}>From timeless novels to thoughtful biographies, find your next meaningful read.</Text></View>
           <SectionHeading title="Browse by collection" />
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.collectionRow}>{collections.map((collection) => <Pressable key={collection.id} onPress={() => router.push({ pathname: "/products", params: { search: collection.title } })} style={styles.collection}><Text style={styles.collectionTitle}>{collection.title}</Text><Ionicons name="open-outline" size={17} color={colors.brandPrimary} /></Pressable>)}</ScrollView>
-          <SectionHeading title="Lifetime bestsellers" action="See all" onPress={() => router.push({ pathname: "/products", params: { sort: "popular" } })} />
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.carousel}>{products.slice(8, 16).map((product) => <ProductCard key={product.id} product={product} />)}</ScrollView>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.collectionRow}>{collections.map((collection) => <Pressable key={collection.id} onPress={() => router.push({ pathname: "/products", params: { collection: collection.handle } })} style={styles.collection}><Text style={styles.collectionTitle}>{collection.title}</Text><Ionicons name="open-outline" size={17} color={colors.brandPrimary} /></Pressable>)}</ScrollView>
+          {bestsellers.length ? <>
+            <SectionHeading title="Lifetime bestsellers" action="See all" onPress={() => router.push({ pathname: "/products", params: { collection: bestsellersHandle } })} />
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.carousel}>{bestsellers.map((product) => <ProductCard key={product.id} product={product} />)}</ScrollView>
+          </> : null}
           <View style={styles.newsletter}><Text style={styles.eyebrow}>THE NAVBHARAT LETTER</Text><Text style={styles.newsletterTitle}>A little literature, every month.</Text><Text style={styles.noteBody}>New releases, author stories, and quiet reading recommendations.</Text><Pressable onPress={() => router.push("/account")} style={styles.newsletterButton}><Text style={styles.newsletterButtonText}>Join the reading circle</Text></Pressable></View>
         </> : null}
         <Text style={styles.footer}>NAVBHARAT SAHITYA MANDIR  ·  EST. 1967</Text>

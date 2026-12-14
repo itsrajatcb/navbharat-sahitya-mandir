@@ -124,16 +124,24 @@ async def root():
     return {"message": "Navbharat Shopify storefront"}
 
 
+BESTSELLERS_COLLECTION = os.getenv("BESTSELLERS_COLLECTION", "lifetime-best-sellers")
+
+
 @api_router.get("/storefront/home")
 def storefront_home():
     data = shopify_graphql(
-        f"""query Home($first: Int!) {{
+        f"""query Home($first: Int!, $bestsellers: String!) {{
           products(first: $first, sortKey: CREATED_AT, reverse: true) {{ nodes {{ {PRODUCT_FIELDS} }} }}
           collections(first: 8, sortKey: UPDATED_AT, reverse: true) {{ nodes {{ id handle title description image {{ url altText }} }} }}
+          bestsellers: collection(handle: $bestsellers) {{
+            handle title products(first: 8, sortKey: COLLECTION_DEFAULT) {{ nodes {{ {PRODUCT_FIELDS} }} }}
+          }}
         }}""",
-        {"first": 16},
+        {"first": 8, "bestsellers": BESTSELLERS_COLLECTION},
     )
     products = [product_card(item) for item in data.get("products", {}).get("nodes", [])]
+    best = data.get("bestsellers") or {}
+    bestsellers = [product_card(item) for item in (best.get("products") or {}).get("nodes", [])]
     collections = [
         {
             "id": item.get("id"),
@@ -144,24 +152,59 @@ def storefront_home():
         }
         for item in data.get("collections", {}).get("nodes", [])
     ]
-    return {"products": products, "collections": collections}
+    return {
+        "products": products,
+        "bestsellers": bestsellers,
+        "bestsellersHandle": best.get("handle") or BESTSELLERS_COLLECTION,
+        "collections": collections,
+    }
+
+
+# (sortKey, reverse) per sort option. Only "newest" is reversed (newest first);
+# best-selling, price (low to high) and title (A to Z) use Shopify's natural order.
+PRODUCT_SORTS = {"newest": ("CREATED_AT", True), "popular": ("BEST_SELLING", False), "price": ("PRICE", False), "title": ("TITLE", False)}
+COLLECTION_SORTS = {"newest": ("CREATED", True), "popular": ("BEST_SELLING", False), "price": ("PRICE", False), "title": ("TITLE", False), "featured": ("COLLECTION_DEFAULT", False)}
 
 
 @api_router.get("/storefront/products")
 def storefront_products(
     search: str = Query(""),
     sort: str = Query("newest"),
+    collection: str = Query(""),
     first: int = Query(24, ge=1, le=50),
     after: Optional[str] = Query(None),
 ):
-    sort_map = {"price": "PRICE", "popular": "BEST_SELLING", "title": "TITLE", "newest": "CREATED_AT"}
+    if collection and not search:
+        sort_key, reverse = COLLECTION_SORTS.get(sort, COLLECTION_SORTS["featured"])
+        data = shopify_graphql(
+            f"""query CollectionProducts($handle: String!, $first: Int!, $after: String, $sortKey: ProductCollectionSortKeys!, $reverse: Boolean!) {{
+              collection(handle: $handle) {{
+                handle title
+                products(first: $first, after: $after, sortKey: $sortKey, reverse: $reverse) {{
+                  nodes {{ {PRODUCT_FIELDS} }} pageInfo {{ hasNextPage endCursor }}
+                }}
+              }}
+            }}""",
+            {"handle": collection, "first": first, "after": after, "sortKey": sort_key, "reverse": reverse},
+        )
+        found = data.get("collection")
+        if not found:
+            raise HTTPException(status_code=404, detail="Collection not found")
+        result = found.get("products", {})
+        return {
+            "products": [product_card(item) for item in result.get("nodes", [])],
+            "pageInfo": result.get("pageInfo", {}),
+            "collection": {"handle": found.get("handle"), "title": found.get("title")},
+        }
+
+    sort_key, reverse = PRODUCT_SORTS.get(sort, PRODUCT_SORTS["newest"])
     data = shopify_graphql(
-        f"""query Products($first: Int!, $after: String, $query: String, $sortKey: ProductSortKeys!) {{
-          products(first: $first, after: $after, query: $query, sortKey: $sortKey, reverse: true) {{
+        f"""query Products($first: Int!, $after: String, $query: String, $sortKey: ProductSortKeys!, $reverse: Boolean!) {{
+          products(first: $first, after: $after, query: $query, sortKey: $sortKey, reverse: $reverse) {{
             nodes {{ {PRODUCT_FIELDS} }} pageInfo {{ hasNextPage endCursor }}
           }}
         }}""",
-        {"first": first, "after": after, "query": search or None, "sortKey": sort_map.get(sort, "CREATED_AT")},
+        {"first": first, "after": after, "query": search or None, "sortKey": sort_key, "reverse": reverse},
     )
     result = data.get("products", {})
     return {"products": [product_card(item) for item in result.get("nodes", [])], "pageInfo": result.get("pageInfo", {})}
