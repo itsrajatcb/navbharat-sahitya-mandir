@@ -46,10 +46,16 @@ export type ProductList = { products: Product[]; pageInfo: { hasNextPage: boolea
 export type Cart = { id: string; checkoutUrl?: string; totalQuantity: number; cost: { subtotalAmount?: Money; totalAmount?: Money }; lines: CartLine[] };
 export type CartLine = { id: string; quantity: number; merchandiseId: string; title: string; variantTitle?: string; handle?: string; price: Money | null; image?: ImageRef };
 
+/** An error from the backend, with its HTTP status (e.g. 404 when a bag no longer exists). */
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) { super(message); this.status = status; }
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(`${API_BASE_URL}/api${path}`, { ...init, headers: { "Content-Type": "application/json", ...(init.headers ?? {}) } });
   const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(payload.detail || "Something went wrong. Please try again.");
+  if (!response.ok) throw new ApiError(typeof payload.detail === "string" ? payload.detail : "Something went wrong. Please try again.", response.status);
   return payload as T;
 }
 
@@ -59,11 +65,14 @@ export const api = {
   products: (search = "", sort = "newest", collection = "", after?: string) =>
     request<ProductList>(`/storefront/products?search=${encodeURIComponent(search)}&sort=${sort}&collection=${encodeURIComponent(collection)}${after ? `&after=${encodeURIComponent(after)}` : ""}`),
   product: (handle: string) => request<Product>(`/storefront/products/${encodeURIComponent(handle)}`),
-  cart: (id: string) => request<Cart>(`/cart/${encodeURIComponent(id)}`),
+  // The bag id goes in the body or query string, never inside the path (it contains "?key=").
+  cart: (id: string) => request<Cart>(`/cart?id=${encodeURIComponent(id)}`),
   createCart: (merchandiseId: string) => request<Cart>("/cart", { method: "POST", body: JSON.stringify({ lines: [{ merchandiseId, quantity: 1 }] }) }),
-  addToCart: (id: string, merchandiseId: string) => request<Cart>(`/cart/${encodeURIComponent(id)}/lines`, { method: "POST", body: JSON.stringify({ lines: [{ merchandiseId, quantity: 1 }] }) }),
-  updateCart: (id: string, lines: { id: string; quantity: number }[]) => request<Cart>(`/cart/${encodeURIComponent(id)}/lines`, { method: "PUT", body: JSON.stringify({ lines }) }),
-  discount: (id: string, code: string) => request<Cart>(`/cart/${encodeURIComponent(id)}/discount`, { method: "POST", body: JSON.stringify({ discountCodes: code ? [code] : [] }) }),
+  addToCart: (cartId: string, merchandiseId: string) => request<Cart>("/cart/lines", { method: "POST", body: JSON.stringify({ cartId, lines: [{ merchandiseId, quantity: 1 }] }) }),
+  /** Change quantities; quantity 0 removes that book. */
+  updateCart: (cartId: string, lines: { id: string; quantity: number }[]) => request<Cart>("/cart/lines", { method: "PUT", body: JSON.stringify({ cartId, lines }) }),
+  removeFromCart: (cartId: string, lineIds: string[]) => request<Cart>("/cart/lines/remove", { method: "POST", body: JSON.stringify({ cartId, lineIds }) }),
+  discount: (cartId: string, code: string) => request<Cart>("/cart/discount", { method: "POST", body: JSON.stringify({ cartId, discountCodes: code ? [code] : [] }) }),
 };
 
 // ---- Bag (Shopify cart id kept on the device) ----

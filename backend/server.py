@@ -420,15 +420,34 @@ class CartLine(BaseModel):
     quantity: int = Field(ge=1, le=99)
 
 
+class CartLineChange(BaseModel):
+    id: str  # the cart line's id
+    quantity: int = Field(ge=0, le=99)  # 0 removes the line
+
+
 class CartCreateInput(BaseModel):
     lines: list[CartLine] = Field(default_factory=list)
 
 
+# The cart id travels in the request body (not the web address): Shopify cart ids
+# contain "?key=...", which can get cut off when placed inside a URL path.
+class CartAddInput(BaseModel):
+    cartId: str
+    lines: list[CartLine] = Field(min_length=1)
+
+
 class CartUpdateInput(BaseModel):
-    lines: list[dict[str, Any]] = Field(default_factory=list)
+    cartId: str
+    lines: list[CartLineChange] = Field(min_length=1)
+
+
+class CartRemoveInput(BaseModel):
+    cartId: str
+    lineIds: list[str] = Field(min_length=1)
 
 
 class DiscountInput(BaseModel):
+    cartId: str
     discountCodes: list[str] = Field(default_factory=list)
 
 
@@ -459,17 +478,19 @@ def format_cart(cart: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def cart_mutation(operation: str, variables: dict[str, Any]) -> dict[str, Any]:
-    data = shopify_graphql(
-        f"""mutation CartOperation($cartId: ID!, $lines: [CartLineInput!]) {{
-          {operation}(cartId: $cartId, lines: $lines) {{ cart {{ {CART_FIELDS} }} userErrors {{ field message }} }}
-        }}""",
-        variables,
-    )
-    payload = data.get(operation, {})
+def cart_result(data: dict[str, Any], operation: str, failure: str) -> dict[str, Any]:
+    payload = data.get(operation) or {}
     if payload.get("userErrors"):
-        raise HTTPException(status_code=400, detail=payload["userErrors"][0].get("message", "Cart update failed"))
-    return format_cart(payload.get("cart") or {})
+        raise HTTPException(status_code=400, detail=payload["userErrors"][0].get("message") or failure)
+    if not payload.get("cart"):
+        # Shopify returns no cart when the id is unknown or the order was already placed.
+        raise HTTPException(status_code=404, detail="Cart not found")
+    return format_cart(payload["cart"])
+
+
+def fetch_cart(cart_id: str) -> Optional[dict[str, Any]]:
+    data = shopify_graphql(f"query Cart($id: ID!) {{ cart(id: $id) {{ {CART_FIELDS} }} }}", {"id": cart_id})
+    return data.get("cart")
 
 
 @api_router.post("/cart")
@@ -480,42 +501,71 @@ def create_cart(input: CartCreateInput):
         }}""",
         {"lines": [item.model_dump() for item in input.lines]},
     )
-    payload = data.get("cartCreate", {})
-    if payload.get("userErrors"):
-        raise HTTPException(status_code=400, detail=payload["userErrors"][0].get("message", "Cart could not be created"))
-    return format_cart(payload.get("cart") or {})
+    return cart_result(data, "cartCreate", "Cart could not be created")
 
 
-@api_router.get("/cart/{cart_id:path}")
-def get_cart(cart_id: str):
-    data = shopify_graphql(f"query Cart($id: ID!) {{ cart(id: $id) {{ {CART_FIELDS} }} }}", {"id": cart_id})
-    if not data.get("cart"):
+@api_router.get("/cart")
+def get_cart(id: str = Query(..., min_length=1)):
+    cart = fetch_cart(id)
+    if not cart:
         raise HTTPException(status_code=404, detail="Cart not found")
-    return format_cart(data["cart"])
+    return format_cart(cart)
 
 
-@api_router.post("/cart/{cart_id:path}/lines")
-def add_cart_lines(cart_id: str, input: CartCreateInput):
-    return cart_mutation("cartLinesAdd", {"cartId": cart_id, "lines": [item.model_dump() for item in input.lines]})
+@api_router.post("/cart/lines")
+def add_cart_lines(input: CartAddInput):
+    data = shopify_graphql(
+        f"""mutation AddLines($cartId: ID!, $lines: [CartLineInput!]!) {{
+          cartLinesAdd(cartId: $cartId, lines: $lines) {{ cart {{ {CART_FIELDS} }} userErrors {{ field message }} }}
+        }}""",
+        {"cartId": input.cartId, "lines": [item.model_dump() for item in input.lines]},
+    )
+    return cart_result(data, "cartLinesAdd", "Could not add to bag")
 
 
-@api_router.put("/cart/{cart_id:path}/lines")
-def update_cart_lines(cart_id: str, input: CartUpdateInput):
-    return cart_mutation("cartLinesUpdate", {"cartId": cart_id, "lines": input.lines})
+def remove_lines(cart_id: str, line_ids: list[str]) -> dict[str, Any]:
+    data = shopify_graphql(
+        f"""mutation RemoveLines($cartId: ID!, $lineIds: [ID!]!) {{
+          cartLinesRemove(cartId: $cartId, lineIds: $lineIds) {{ cart {{ {CART_FIELDS} }} userErrors {{ field message }} }}
+        }}""",
+        {"cartId": cart_id, "lineIds": line_ids},
+    )
+    return cart_result(data, "cartLinesRemove", "Could not remove from bag")
 
 
-@api_router.post("/cart/{cart_id:path}/discount")
-def update_discount(cart_id: str, input: DiscountInput):
+@api_router.put("/cart/lines")
+def update_cart_lines(input: CartUpdateInput):
+    """Change quantities; a quantity of 0 removes that book."""
+    removed = [line.id for line in input.lines if line.quantity == 0]
+    changed = [{"id": line.id, "quantity": line.quantity} for line in input.lines if line.quantity > 0]
+    result: Optional[dict[str, Any]] = None
+    if changed:
+        data = shopify_graphql(
+            f"""mutation UpdateLines($cartId: ID!, $lines: [CartLineUpdateInput!]!) {{
+              cartLinesUpdate(cartId: $cartId, lines: $lines) {{ cart {{ {CART_FIELDS} }} userErrors {{ field message }} }}
+            }}""",
+            {"cartId": input.cartId, "lines": changed},
+        )
+        result = cart_result(data, "cartLinesUpdate", "Could not update the bag")
+    if removed:
+        result = remove_lines(input.cartId, removed)
+    return result
+
+
+@api_router.post("/cart/lines/remove")
+def remove_cart_lines(input: CartRemoveInput):
+    return remove_lines(input.cartId, input.lineIds)
+
+
+@api_router.post("/cart/discount")
+def update_discount(input: DiscountInput):
     data = shopify_graphql(
         f"""mutation Discount($cartId: ID!, $discountCodes: [String!]!) {{
           cartDiscountCodesUpdate(cartId: $cartId, discountCodes: $discountCodes) {{ cart {{ {CART_FIELDS} }} userErrors {{ field message }} }}
         }}""",
-        {"cartId": cart_id, "discountCodes": input.discountCodes},
+        {"cartId": input.cartId, "discountCodes": input.discountCodes},
     )
-    payload = data.get("cartDiscountCodesUpdate", {})
-    if payload.get("userErrors"):
-        raise HTTPException(status_code=400, detail=payload["userErrors"][0].get("message", "Coupon could not be applied"))
-    return format_cart(payload.get("cart") or {})
+    return cart_result(data, "cartDiscountCodesUpdate", "Coupon could not be applied")
 
 
 app.include_router(api_router)
