@@ -88,9 +88,11 @@ def book_metadata(product: dict[str, Any]) -> dict[str, Any]:
     details = []
     for item in books["details"]:
         value = None
-        if item.get("metafield"):
-            ns, key = split_metafield(item["metafield"])
+        for ref in as_list(item.get("metafield")):
+            ns, key = split_metafield(ref)
             value = found.get(f"{ns}.{key}")
+            if value:
+                break
         if not value and "vendor" in (item.get("field"), item.get("fallbackField")):
             value = product.get("vendor")
         if value:
@@ -139,6 +141,13 @@ variants(first: 20) { nodes { id title availableForSale price { amount currencyC
 """
 
 
+def as_list(value: Any) -> list[str]:
+    """A config field may name one metafield or several alternatives."""
+    if not value:
+        return []
+    return [value] if isinstance(value, str) else [str(item) for item in value]
+
+
 def split_metafield(ref: str) -> tuple[str, str]:
     namespace, _, key = ref.partition(".")
     return (namespace, key) if key else ("custom", namespace)
@@ -181,7 +190,7 @@ def card_fields() -> str:
 def detail_fields() -> str:
     """Fields for the book page: the basics plus every book-detail metafield."""
     books = book_config()
-    refs = [books["author"]] + [item["metafield"] for item in books["details"] if item.get("metafield")]
+    refs = [books["author"]] + [ref for item in books["details"] for ref in as_list(item.get("metafield"))]
     return PRODUCT_FIELDS + metafield_query(list(dict.fromkeys(refs)))
 
 

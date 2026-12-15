@@ -170,8 +170,11 @@
     },
     {
       "label": "ISBN",
-      "metafield": "facts.isbn"
+      "metafield": [
+        "custom.isbn",
+        "facts.isbn"
+      ]
     }
   ],
-  "_help_books": "authorMetafield and bookDetails use the Shopify metafield names (namespace.key) from Shopify admin > Settings > Custom data > Products. Publisher uses the product's vendor when its field is empty."
+  "_help_books": "authorMetafield and bookDetails use the Shopify metafield names (namespace.key) from Shopify admin > Settings > Custom data > Products. Publisher uses the product's vendor when its field is empty. A field can list several names, e.g. [\"custom.isbn\", \"facts.isbn\"]: the first one with a value is shown."
 }
