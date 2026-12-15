@@ -112,7 +112,7 @@ export default function ProductDetailScreen() {
 
                   <View style={styles.block}>
                     <Text style={styles.blockTitle}>Book details</Text>
-                    {(book.details?.length ? book.details : [{ label: "Publisher", value: book.vendor }]).map((item) => <Detail key={item.label} label={item.label} value={item.value} />)}
+                    {(book.details?.length ? book.details : [{ label: "Publisher", value: book.vendor }]).map((item) => <Detail key={item.label} label={item.label} value={item.value} links={"links" in item ? item.links : undefined} />)}
                     {book.variants.length > 1 ? <Detail label="Editions" value={book.variants.map((v) => v.title).join(", ")} /> : null}
                   </View>
                   {message ? <Text style={[styles.message, addToBag.isError && styles.messageError]}>{message}</Text> : null}
@@ -140,9 +140,22 @@ export default function ProductDetailScreen() {
   );
 }
 
-function Detail({ label, value }: { label: string; value: string }) {
+function Detail({ label, value, links }: { label: string; value: string; links?: { handle: string; title: string }[] }) {
   const styles = useStyles();
-  return <View style={styles.detail}><Text style={styles.detailLabel}>{label}</Text><Text style={styles.detailValue}>{value}</Text></View>;
+  return (
+    <View style={styles.detail}>
+      <Text style={styles.detailLabel}>{label}</Text>
+      {links?.length ? (
+        <View style={styles.detailLinks}>
+          {links.map((link) => (
+            <Pressable key={link.handle} onPress={() => router.push(`/product/${link.handle}`)} hitSlop={4}>
+              <Text style={styles.detailLink}>{link.title}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : <Text style={styles.detailValue}>{value}</Text>}
+    </View>
+  );
 }
 
 const useStyles = makeStyles((colors) => ({
@@ -186,6 +199,8 @@ const useStyles = makeStyles((colors) => ({
   detail: { flexDirection: "row", gap: 10, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.divider },
   detailLabel: { width: 130, color: colors.muted, fontSize: 13 },
   detailValue: { flex: 1, color: colors.onSurface, fontSize: 13, fontWeight: "600" },
+  detailLinks: { flex: 1, gap: 6 },
+  detailLink: { color: colors.brandPrimary, fontSize: 13, fontWeight: "700", textDecorationLine: "underline" },
   message: { marginTop: 8, color: colors.success, fontSize: 13, fontWeight: "700" },
   messageError: { color: colors.error },
   buyBar: { borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.surface, paddingTop: 10 },

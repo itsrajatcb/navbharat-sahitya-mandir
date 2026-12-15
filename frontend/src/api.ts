@@ -31,7 +31,7 @@ export type Product = {
   /** Publisher from the store's "Publisher" field, or the vendor. */
   publisher?: string | null;
   /** The "Product Details" table (Author, Format, Pages, ISBN…). */
-  details?: { label: string; value: string }[];
+  details?: { label: string; value: string; links?: { handle: string; title: string }[] }[];
   tags: string[]; price: Money | null; compareAtPrice: Money | null; availableForSale: boolean;
   image?: ImageRef; images?: ImageRef[];
   variants: { id: string; title: string; price: Money | null; availableForSale: boolean }[];

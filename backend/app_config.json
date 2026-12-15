@@ -140,6 +140,10 @@
       "metafield": "custom.author"
     },
     {
+      "label": "Translator",
+      "metafield": "custom.translator"
+    },
+    {
       "label": "Format",
       "metafield": "custom.bound"
     },
@@ -174,6 +178,10 @@
         "custom.isbn",
         "facts.isbn"
       ]
+    },
+    {
+      "label": "Translated Books",
+      "metafield": "custom.translated_books"
     }
   ],
   "_help_books": "authorMetafield and bookDetails use the Shopify metafield names (namespace.key) from Shopify admin > Settings > Custom data > Products. Publisher uses the product's vendor when its field is empty. A field can list several names, e.g. [\"custom.isbn\", \"facts.isbn\"]: the first one with a value is shown."

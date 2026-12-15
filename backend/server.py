@@ -77,28 +77,44 @@ def compare_price(compare: Optional[dict[str, str]], price: Optional[dict[str, s
     return None
 
 
+def metafield_entry(item: dict[str, Any]) -> tuple[Optional[str], list[dict[str, str]]]:
+    """Readable value and any linked books for one metafield."""
+    kind = item.get("type") or ""
+    raw = item.get("value")
+    nodes = ((item.get("references") or {}).get("nodes")) or ([item["reference"]] if item.get("reference") else [])
+    links = [{"handle": n["handle"], "title": n.get("title") or n["handle"]} for n in nodes if n and n.get("handle")]
+    if links:
+        return ", ".join(link["title"] for link in links), links
+    if kind == "boolean" or raw in ("true", "false"):
+        return ("Yes" if raw == "true" else None), []
+    return metafield_text(raw), []
+
+
 def book_metadata(product: dict[str, Any]) -> dict[str, Any]:
     """Author and the "Product Details" table, from the store's metafields (vendor is the publisher)."""
-    found = {}
+    found: dict[str, tuple[Optional[str], list[dict[str, str]]]] = {}
     for item in product.get("metafields") or []:
         if item:
-            found[f"{item.get('namespace')}.{item.get('key')}"] = metafield_text(item.get("value"))
+            found[f"{item.get('namespace')}.{item.get('key')}"] = metafield_entry(item)
     books = book_config()
     author_ns, author_key = split_metafield(books["author"])
     details = []
     for item in books["details"]:
-        value = None
+        value, links = None, []
         for ref in as_list(item.get("metafield")):
             ns, key = split_metafield(ref)
-            value = found.get(f"{ns}.{key}")
+            value, links = found.get(f"{ns}.{key}", (None, []))
             if value:
                 break
         if not value and "vendor" in (item.get("field"), item.get("fallbackField")):
-            value = product.get("vendor")
+            value, links = product.get("vendor"), []
         if value:
-            details.append({"label": item.get("label", ""), "value": value})
+            entry: dict[str, Any] = {"label": item.get("label", ""), "value": value}
+            if links:
+                entry["links"] = links
+            details.append(entry)
     publisher = next((d["value"] for d in details if d["label"].lower() == "publisher"), None)
-    return {"author": found.get(f"{author_ns}.{author_key}"), "publisher": publisher or product.get("vendor"), "details": details}
+    return {"author": found.get(f"{author_ns}.{author_key}", (None, []))[0], "publisher": publisher or product.get("vendor"), "details": details}
 
 
 def product_card(product: dict[str, Any]) -> dict[str, Any]:
@@ -153,12 +169,14 @@ def split_metafield(ref: str) -> tuple[str, str]:
     return (namespace, key) if key else ("custom", namespace)
 
 
-def metafield_query(refs: list[str]) -> str:
-    """GraphQL piece asking Shopify for these product metafields, e.g. ["custom.author"]."""
+def metafield_query(refs: list[str], with_links: bool = False) -> str:
+    """GraphQL piece asking Shopify for these product metafields, e.g. ["custom.author"].
+    with_links also fetches linked books, for fields that point to other products."""
     if not refs:
         return ""
     ids = ", ".join(f'{{namespace: "{ns}", key: "{key}"}}' for ns, key in map(split_metafield, refs))
-    return f"metafields(identifiers: [{ids}]) {{ namespace key value type }}"
+    links = " reference { ... on Product { handle title } } references(first: 12) { nodes { ... on Product { handle title } } }" if with_links else ""
+    return f"metafields(identifiers: [{ids}]) {{ namespace key value type{links} }}"
 
 
 def metafield_text(value: Optional[str]) -> Optional[str]:
@@ -191,7 +209,7 @@ def detail_fields() -> str:
     """Fields for the book page: the basics plus every book-detail metafield."""
     books = book_config()
     refs = [books["author"]] + [ref for item in books["details"] for ref in as_list(item.get("metafield"))]
-    return PRODUCT_FIELDS + metafield_query(list(dict.fromkeys(refs)))
+    return PRODUCT_FIELDS + metafield_query(list(dict.fromkeys(refs)), with_links=True)
 
 
 @app.get("/health", include_in_schema=False)
@@ -289,10 +307,10 @@ def storefront_home():
     return cached("home", build_home)
 
 
-CHECK_NAMESPACES = ["custom", "facts", "my_fields", "book", "books", "product", "details", "specs", "global", "descriptors"]
+CHECK_NAMESPACES = ["custom", "facts", "my_fields", "book", "books", "product", "details", "specs", "descriptors"]
 CHECK_KEYS = ["author", "authors", "writer", "format", "bound", "binding", "edition", "editon", "language", "pages", "no_of_pages",
               "number_of_pages", "page_count", "total_pages", "publication_year", "year", "published_year", "year_of_publication",
-              "publisher", "isbn", "isbn_13", "subject", "genre"]
+              "publisher", "isbn", "isbn_13", "subject", "genre", "translator", "translated_books"]
 
 
 @api_router.get("/storefront/metafield-check/{handle}")
@@ -306,7 +324,7 @@ def metafield_check(handle: str):
     product = data.get("product")
     if not product:
         raise HTTPException(status_code=404, detail="Book not found")
-    found = {f"{m['namespace']}.{m['key']}": m.get("value") for m in product.get("metafields") or [] if m}
+    found = {f"{m['namespace']}.{m['key']}": f"{m.get('value')}  [{m.get('type')}]" for m in product.get("metafields") or [] if m}
     return {
         "title": product.get("title"),
         "vendor (publisher)": product.get("vendor"),
