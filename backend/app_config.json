@@ -132,5 +132,41 @@
         }
       ]
     }
-  ]
+  ],
+  "authorMetafield": "custom.author",
+  "bookDetails": [
+    {
+      "label": "Author",
+      "metafield": "custom.author"
+    },
+    {
+      "label": "Format",
+      "metafield": "custom.format"
+    },
+    {
+      "label": "Edition",
+      "metafield": "custom.edition"
+    },
+    {
+      "label": "Language",
+      "metafield": "custom.language"
+    },
+    {
+      "label": "Pages",
+      "metafield": "custom.pages"
+    },
+    {
+      "label": "Publication Year",
+      "metafield": "custom.publication_year"
+    },
+    {
+      "label": "Publisher",
+      "field": "vendor"
+    },
+    {
+      "label": "ISBN",
+      "metafield": "custom.isbn"
+    }
+  ],
+  "_help_books": "authorMetafield and bookDetails use Shopify metafield names (namespace.key), as shown in Shopify admin > Settings > Custom data > Products. Publisher comes from the product's vendor."
 }

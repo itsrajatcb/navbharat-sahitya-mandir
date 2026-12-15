@@ -45,7 +45,7 @@ export default function MyBooksScreen() {
   };
 
   const move = async (entry: ShelfEntry, status: ShelfStatus | null) => {
-    setShelf(await setShelfStatus({ handle: entry.handle, title: entry.title, vendor: entry.vendor, image: { src: entry.image } }, status));
+    setShelf(await setShelfStatus({ handle: entry.handle, title: entry.title, vendor: entry.vendor, author: entry.author, image: { src: entry.image } }, status));
   };
 
   return (
@@ -81,7 +81,7 @@ export default function MyBooksScreen() {
                     <View style={styles.thumb}>{entry.image ? <Image source={{ uri: entry.image }} style={styles.thumbImage} /> : <Ionicons name="book-outline" size={24} color={colors.borderStrong} />}</View>
                     <View style={styles.rowText}>
                       <Text style={styles.rowTitle} numberOfLines={2}>{entry.title}</Text>
-                      <Text style={styles.rowAuthor} numberOfLines={1}>{entry.vendor}</Text>
+                      <Text style={styles.rowAuthor} numberOfLines={1}>{entry.author || entry.vendor}</Text>
                     </View>
                   </Pressable>
                   <View style={styles.moveRow}>

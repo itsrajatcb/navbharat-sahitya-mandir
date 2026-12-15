@@ -26,6 +26,10 @@ export type Money = { amount: string; currencyCode: string };
 export type ImageRef = { src?: string | null; alt?: string };
 export type Product = {
   id: string; handle: string; title: string; vendor: string; description: string; productType: string;
+  /** Author from the store's "Author" field; vendor is the publisher. */
+  author?: string | null;
+  /** The "Product Details" table (Author, Format, Pages, ISBN…). */
+  details?: { label: string; value: string }[];
   tags: string[]; price: Money | null; compareAtPrice: Money | null; availableForSale: boolean;
   image?: ImageRef; images?: ImageRef[];
   variants: { id: string; title: string; price: Money | null; availableForSale: boolean }[];
@@ -79,16 +83,16 @@ export async function toggleWishlist(handle: string) {
 // ---- My Bookshelf: want to read / reading / read (kept on the device) ----
 export type ShelfStatus = "want" | "reading" | "read";
 export const shelfLabels: Record<ShelfStatus, string> = { want: "Want to read", reading: "Reading", read: "Read" };
-export type ShelfEntry = { handle: string; title: string; vendor: string; image?: string | null; status: ShelfStatus; updatedAt: number };
+export type ShelfEntry = { handle: string; title: string; vendor: string; author?: string | null; image?: string | null; status: ShelfStatus; updatedAt: number };
 
 export async function getBookshelf(): Promise<Record<string, ShelfEntry>> {
   const raw = await storage.getItem<string>(BOOKSHELF_KEY, "");
   if (!raw) return {};
   try { return JSON.parse(raw) as Record<string, ShelfEntry>; } catch { return {}; }
 }
-export async function setShelfStatus(product: Pick<Product, "handle" | "title" | "vendor" | "image">, status: ShelfStatus | null) {
+export async function setShelfStatus(product: Pick<Product, "handle" | "title" | "vendor" | "image"> & { author?: string | null }, status: ShelfStatus | null) {
   const shelf = await getBookshelf();
-  if (status) shelf[product.handle] = { handle: product.handle, title: product.title, vendor: product.vendor, image: product.image?.src ?? null, status, updatedAt: Date.now() };
+  if (status) shelf[product.handle] = { handle: product.handle, title: product.title, vendor: product.vendor, author: product.author ?? null, image: product.image?.src ?? null, status, updatedAt: Date.now() };
   else delete shelf[product.handle];
   await storage.setItem(BOOKSHELF_KEY, JSON.stringify(shelf));
   return shelf;

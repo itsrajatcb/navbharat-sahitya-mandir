@@ -77,6 +77,28 @@ def compare_price(compare: Optional[dict[str, str]], price: Optional[dict[str, s
     return None
 
 
+def book_metadata(product: dict[str, Any]) -> dict[str, Any]:
+    """Author and the "Product Details" table, from the store's metafields (vendor is the publisher)."""
+    found = {}
+    for item in product.get("metafields") or []:
+        if item:
+            found[f"{item.get('namespace')}.{item.get('key')}"] = metafield_text(item.get("value"))
+    books = book_config()
+    author_ns, author_key = split_metafield(books["author"])
+    details = []
+    for item in books["details"]:
+        if item.get("field") == "vendor":
+            value = product.get("vendor")
+        elif item.get("metafield"):
+            ns, key = split_metafield(item["metafield"])
+            value = found.get(f"{ns}.{key}")
+        else:
+            value = None
+        if value:
+            details.append({"label": item.get("label", ""), "value": value})
+    return {"author": found.get(f"{author_ns}.{author_key}"), "details": details}
+
+
 def product_card(product: dict[str, Any]) -> dict[str, Any]:
     price_range = product.get("priceRange", {})
     compare_range = product.get("compareAtPriceRange", {})
@@ -87,6 +109,7 @@ def product_card(product: dict[str, Any]) -> dict[str, Any]:
         "handle": product.get("handle"),
         "title": product.get("title", "Untitled book"),
         "vendor": product.get("vendor") or "Navbharat Sahitya Mandir",
+        **book_metadata(product),
         "description": product.get("description", ""),
         "productType": product.get("productType", "Books"),
         "tags": product.get("tags", []),
@@ -114,6 +137,52 @@ priceRange { minVariantPrice { amount currencyCode } }
 compareAtPriceRange { minVariantPrice { amount currencyCode } }
 variants(first: 20) { nodes { id title availableForSale price { amount currencyCode } } }
 """
+
+
+def split_metafield(ref: str) -> tuple[str, str]:
+    namespace, _, key = ref.partition(".")
+    return (namespace, key) if key else ("custom", namespace)
+
+
+def metafield_query(refs: list[str]) -> str:
+    """GraphQL piece asking Shopify for these product metafields, e.g. ["custom.author"]."""
+    if not refs:
+        return ""
+    ids = ", ".join(f'{{namespace: "{ns}", key: "{key}"}}' for ns, key in map(split_metafield, refs))
+    return f"metafields(identifiers: [{ids}]) {{ namespace key value type }}"
+
+
+def metafield_text(value: Optional[str]) -> Optional[str]:
+    """List metafields arrive as JSON text like ["A","B"]; show them as "A, B"."""
+    if value is None:
+        return None
+    text = value.strip()
+    if text.startswith("gid://"):
+        return None  # a link to another Shopify object, not readable text
+    if text.startswith("["):
+        try:
+            items = json.loads(text)
+            return ", ".join(str(item) for item in items if item not in (None, "") and not str(item).startswith("gid://")) or None
+        except ValueError:
+            pass
+    return text or None
+
+
+def book_config() -> dict[str, Any]:
+    config = load_config()
+    return {"author": config.get("authorMetafield", "custom.author"), "details": config.get("bookDetails", [])}
+
+
+def card_fields() -> str:
+    """Fields for book cards in lists: the basics plus the author."""
+    return PRODUCT_FIELDS + metafield_query([book_config()["author"]])
+
+
+def detail_fields() -> str:
+    """Fields for the book page: the basics plus every book-detail metafield."""
+    books = book_config()
+    refs = [books["author"]] + [item["metafield"] for item in books["details"] if item.get("metafield")]
+    return PRODUCT_FIELDS + metafield_query(list(dict.fromkeys(refs)))
 
 
 @app.get("/health", include_in_schema=False)
@@ -188,7 +257,7 @@ def build_home() -> dict[str, Any]:
     if shelves_config:
         args = ", ".join(f"$s{i}: String!" for i in range(len(shelves_config)))
         body = " ".join(
-            f"s{i}: collection(handle: $s{i}) {{ handle title products(first: 10, sortKey: COLLECTION_DEFAULT) {{ nodes {{ {PRODUCT_FIELDS} }} }} }}"
+            f"s{i}: collection(handle: $s{i}) {{ handle title products(first: 10, sortKey: COLLECTION_DEFAULT) {{ nodes {{ {card_fields()} }} }} }}"
             for i in range(len(shelves_config))
         )
         data = shopify_graphql(f"query Shelves({args}) {{ {body} }}", {f"s{i}": item["collection"] for i, item in enumerate(shelves_config)})
@@ -209,6 +278,33 @@ def build_home() -> dict[str, Any]:
 @api_router.get("/storefront/home")
 def storefront_home():
     return cached("home", build_home)
+
+
+CHECK_NAMESPACES = ["custom", "my_fields", "book", "books", "product", "details", "specs", "global", "descriptors", "info"]
+CHECK_KEYS = ["author", "authors", "author_name", "writer", "format", "binding", "edition", "language", "pages", "no_of_pages",
+              "number_of_pages", "page_count", "total_pages", "publication_year", "year", "published_year", "year_of_publication",
+              "publisher", "isbn", "isbn_13", "isbn13", "subject", "genre", "translator"]
+
+
+@api_router.get("/storefront/metafield-check/{handle}")
+def metafield_check(handle: str):
+    """Finds which book-detail metafields Shopify shares with this app, so app_config.json can use the right names."""
+    refs = [f"{ns}.{key}" for ns in CHECK_NAMESPACES for key in CHECK_KEYS]
+    data = shopify_graphql(
+        f"""query Check($handle: String!) {{ product(handle: $handle) {{ title vendor {metafield_query(refs)} }} }}""",
+        {"handle": handle},
+    )
+    product = data.get("product")
+    if not product:
+        raise HTTPException(status_code=404, detail="Book not found")
+    found = {f"{m['namespace']}.{m['key']}": m.get("value") for m in product.get("metafields") or [] if m}
+    return {
+        "title": product.get("title"),
+        "vendor (publisher)": product.get("vendor"),
+        "metafields found": found,
+        "configured": book_config(),
+        "note": "If 'metafields found' is empty, turn on Storefront access for these fields in Shopify admin > Settings > Custom data > Products.",
+    }
 
 
 @api_router.get("/storefront/categories")
@@ -237,7 +333,7 @@ def storefront_products(
               collection(handle: $handle) {{
                 handle title
                 products(first: $first, after: $after, sortKey: $sortKey, reverse: $reverse) {{
-                  nodes {{ {PRODUCT_FIELDS} }} pageInfo {{ hasNextPage endCursor }}
+                  nodes {{ {card_fields()} }} pageInfo {{ hasNextPage endCursor }}
                 }}
               }}
             }}""",
@@ -257,7 +353,7 @@ def storefront_products(
     data = shopify_graphql(
         f"""query Products($first: Int!, $after: String, $query: String, $sortKey: ProductSortKeys!, $reverse: Boolean!) {{
           products(first: $first, after: $after, query: $query, sortKey: $sortKey, reverse: $reverse) {{
-            nodes {{ {PRODUCT_FIELDS} }} pageInfo {{ hasNextPage endCursor }}
+            nodes {{ {card_fields()} }} pageInfo {{ hasNextPage endCursor }}
           }}
         }}""",
         {"first": first, "after": after, "query": search or None, "sortKey": sort_key, "reverse": reverse},
@@ -269,7 +365,7 @@ def storefront_products(
 @api_router.get("/storefront/products/{handle}")
 def storefront_product(handle: str):
     data = shopify_graphql(
-        f"""query Product($handle: String!) {{ product(handle: $handle) {{ {PRODUCT_FIELDS}
+        f"""query Product($handle: String!) {{ product(handle: $handle) {{ {detail_fields()}
           images(first: 8) {{ nodes {{ url altText }} }} options {{ id name values }} }} }}""",
         {"handle": handle},
     )

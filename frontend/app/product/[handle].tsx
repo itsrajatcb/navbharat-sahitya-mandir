@@ -82,7 +82,8 @@ export default function ProductDetailScreen() {
 
                 <View style={styles.info}>
                   <Text style={styles.title}>{book.title}</Text>
-                  <Text style={styles.author}>by <Text style={styles.authorName}>{book.vendor}</Text></Text>
+                  {book.author ? <Text style={styles.author}>by <Text style={styles.authorName}>{book.author}</Text></Text> : null}
+                  <Text style={styles.publisher}>{book.vendor}</Text>
                   <View style={styles.priceRow}>
                     <Text style={styles.price}>{formatMoney(book.price)}</Text>
                     {off > 0 ? <><Text style={styles.compare}>{formatMoney(book.compareAtPrice)}</Text><Text style={styles.save}>Save {off}%</Text></> : null}
@@ -111,8 +112,7 @@ export default function ProductDetailScreen() {
 
                   <View style={styles.block}>
                     <Text style={styles.blockTitle}>Book details</Text>
-                    <Detail label="Author / Publisher" value={book.vendor} />
-                    {book.productType ? <Detail label="Category" value={book.productType} /> : null}
+                    {(book.details?.length ? book.details : [{ label: "Publisher", value: book.vendor }]).map((item) => <Detail key={item.label} label={item.label} value={item.value} />)}
                     {book.variants.length > 1 ? <Detail label="Editions" value={book.variants.map((v) => v.title).join(", ")} /> : null}
                   </View>
                   {message ? <Text style={[styles.message, addToBag.isError && styles.messageError]}>{message}</Text> : null}
@@ -165,6 +165,7 @@ const useStyles = makeStyles((colors) => ({
   title: { color: colors.onSurface, fontSize: 23, lineHeight: 29, fontWeight: "800" },
   author: { color: colors.muted, fontSize: 14 },
   authorName: { color: colors.brandPrimary, fontWeight: "700" },
+  publisher: { color: colors.muted, fontSize: 11, fontWeight: "800", letterSpacing: 1, textTransform: "uppercase" },
   priceRow: { flexDirection: "row", alignItems: "baseline", gap: 9, marginTop: 6, flexWrap: "wrap" },
   price: { color: colors.onSurface, fontSize: 25, fontWeight: "800" },
   compare: { color: colors.muted, fontSize: 15, textDecorationLine: "line-through" },
