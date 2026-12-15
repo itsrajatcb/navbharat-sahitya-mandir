@@ -411,7 +411,11 @@ def storefront_product(handle: str):
 CART_FIELDS = """
 id checkoutUrl totalQuantity
 cost { subtotalAmount { amount currencyCode } totalAmount { amount currencyCode } }
-lines(first: 100) { nodes { id quantity merchandise { ... on ProductVariant { id title price { amount currencyCode } product { handle title featuredImage { url altText } } } } } }
+discountCodes { code applicable }
+discountAllocations { discountedAmount { amount currencyCode } }
+lines(first: 100) { nodes { id quantity
+  discountAllocations { discountedAmount { amount currencyCode } }
+  merchandise { ... on ProductVariant { id title price { amount currencyCode } product { handle title featuredImage { url altText } } } } } }
 """
 
 
@@ -469,11 +473,19 @@ def format_cart(cart: dict[str, Any]) -> dict[str, Any]:
                 "image": {"src": image_data(featured.get("url")), "alt": featured.get("altText") or product.get("title")},
             }
         )
+    # Total saved through coupons: bag-level discounts plus discounts on individual books.
+    allocations = list(cart.get("discountAllocations") or [])
+    for line in cart.get("lines", {}).get("nodes", []):
+        allocations += line.get("discountAllocations") or []
+    saved = sum(float((a.get("discountedAmount") or {}).get("amount") or 0) for a in allocations)
+    currency = ((cart.get("cost") or {}).get("subtotalAmount") or {}).get("currencyCode", "INR")
     return {
         "id": cart.get("id"),
         "checkoutUrl": cart.get("checkoutUrl"),
         "totalQuantity": cart.get("totalQuantity", 0),
         "cost": cart.get("cost", {}),
+        "discountCodes": [{"code": d.get("code"), "applicable": bool(d.get("applicable"))} for d in cart.get("discountCodes") or []],
+        "discountTotal": {"amount": f"{saved:.2f}", "currencyCode": currency} if saved > 0 else None,
         "lines": lines,
     }
 
@@ -557,15 +569,33 @@ def remove_cart_lines(input: CartRemoveInput):
     return remove_lines(input.cartId, input.lineIds)
 
 
-@api_router.post("/cart/discount")
-def update_discount(input: DiscountInput):
+def set_discount_codes(cart_id: str, codes: list[str]) -> dict[str, Any]:
     data = shopify_graphql(
         f"""mutation Discount($cartId: ID!, $discountCodes: [String!]!) {{
           cartDiscountCodesUpdate(cartId: $cartId, discountCodes: $discountCodes) {{ cart {{ {CART_FIELDS} }} userErrors {{ field message }} }}
         }}""",
-        {"cartId": input.cartId, "discountCodes": input.discountCodes},
+        {"cartId": cart_id, "discountCodes": codes},
     )
     return cart_result(data, "cartDiscountCodesUpdate", "Coupon could not be applied")
+
+
+@api_router.post("/cart/discount")
+def update_discount(input: DiscountInput):
+    """Apply a coupon. Shopify accepts any text as a code but marks unknown or
+    unusable codes as not applicable; those are taken off again and reported."""
+    wanted = [code.strip() for code in input.discountCodes if code.strip()]
+    cart = set_discount_codes(input.cartId, wanted)
+    if not wanted:
+        return cart  # coupon removed
+    rejected = [d["code"] for d in cart["discountCodes"] if not d["applicable"]]
+    if rejected:
+        valid = [d["code"] for d in cart["discountCodes"] if d["applicable"]]
+        set_discount_codes(input.cartId, valid)
+        raise HTTPException(
+            status_code=400,
+            detail=f"Coupon “{rejected[0]}” isn't valid, or can't be used with the books in your bag.",
+        )
+    return cart
 
 
 app.include_router(api_router)

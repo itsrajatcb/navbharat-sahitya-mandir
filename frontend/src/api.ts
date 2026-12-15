@@ -43,7 +43,14 @@ export type CategoryItem = { handle: string; title: string; icon: string; image?
 export type CategoryGroup = { title: string; collections: CategoryItem[] };
 export type Home = { announcement: string; freeShippingMinBooks: number; banners: Banner[]; shelves: Shelf[]; categoryGroups: CategoryGroup[] };
 export type ProductList = { products: Product[]; pageInfo: { hasNextPage: boolean; endCursor?: string }; collection?: { handle: string; title: string } };
-export type Cart = { id: string; checkoutUrl?: string; totalQuantity: number; cost: { subtotalAmount?: Money; totalAmount?: Money }; lines: CartLine[] };
+export type Cart = {
+  id: string; checkoutUrl?: string; totalQuantity: number; cost: { subtotalAmount?: Money; totalAmount?: Money };
+  /** Coupons on the bag; only applicable ones are kept by the backend. */
+  discountCodes?: { code: string; applicable: boolean }[];
+  /** Total saved through coupons. */
+  discountTotal?: Money | null;
+  lines: CartLine[];
+};
 export type CartLine = { id: string; quantity: number; merchandiseId: string; title: string; variantTitle?: string; handle?: string; price: Money | null; image?: ImageRef };
 
 /** An error from the backend, with its HTTP status (e.g. 404 when a bag no longer exists). */
