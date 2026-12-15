@@ -83,7 +83,7 @@ export default function ProductDetailScreen() {
                 <View style={styles.info}>
                   <Text style={styles.title}>{book.title}</Text>
                   {book.author ? <Text style={styles.author}>by <Text style={styles.authorName}>{book.author}</Text></Text> : null}
-                  <Text style={styles.publisher}>{book.vendor}</Text>
+                  <Text style={styles.publisher}>{book.publisher || book.vendor}</Text>
                   <View style={styles.priceRow}>
                     <Text style={styles.price}>{formatMoney(book.price)}</Text>
                     {off > 0 ? <><Text style={styles.compare}>{formatMoney(book.compareAtPrice)}</Text><Text style={styles.save}>Save {off}%</Text></> : null}

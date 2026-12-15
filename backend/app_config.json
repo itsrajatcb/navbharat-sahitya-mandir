@@ -141,11 +141,11 @@
     },
     {
       "label": "Format",
-      "metafield": "custom.format"
+      "metafield": "custom.bound"
     },
     {
       "label": "Edition",
-      "metafield": "custom.edition"
+      "metafield": "custom.editon"
     },
     {
       "label": "Language",
@@ -161,12 +161,17 @@
     },
     {
       "label": "Publisher",
-      "field": "vendor"
+      "metafield": "custom.publisher",
+      "fallbackField": "vendor"
+    },
+    {
+      "label": "Subject",
+      "metafield": "custom.subject"
     },
     {
       "label": "ISBN",
-      "metafield": "custom.isbn"
+      "metafield": "facts.isbn"
     }
   ],
-  "_help_books": "authorMetafield and bookDetails use Shopify metafield names (namespace.key), as shown in Shopify admin > Settings > Custom data > Products. Publisher comes from the product's vendor."
+  "_help_books": "authorMetafield and bookDetails use the Shopify metafield names (namespace.key) from Shopify admin > Settings > Custom data > Products. Publisher uses the product's vendor when its field is empty."
 }

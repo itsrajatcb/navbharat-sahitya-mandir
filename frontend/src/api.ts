@@ -28,6 +28,8 @@ export type Product = {
   id: string; handle: string; title: string; vendor: string; description: string; productType: string;
   /** Author from the store's "Author" field; vendor is the publisher. */
   author?: string | null;
+  /** Publisher from the store's "Publisher" field, or the vendor. */
+  publisher?: string | null;
   /** The "Product Details" table (Author, Format, Pages, ISBN…). */
   details?: { label: string; value: string }[];
   tags: string[]; price: Money | null; compareAtPrice: Money | null; availableForSale: boolean;

@@ -87,16 +87,16 @@ def book_metadata(product: dict[str, Any]) -> dict[str, Any]:
     author_ns, author_key = split_metafield(books["author"])
     details = []
     for item in books["details"]:
-        if item.get("field") == "vendor":
-            value = product.get("vendor")
-        elif item.get("metafield"):
+        value = None
+        if item.get("metafield"):
             ns, key = split_metafield(item["metafield"])
             value = found.get(f"{ns}.{key}")
-        else:
-            value = None
+        if not value and "vendor" in (item.get("field"), item.get("fallbackField")):
+            value = product.get("vendor")
         if value:
             details.append({"label": item.get("label", ""), "value": value})
-    return {"author": found.get(f"{author_ns}.{author_key}"), "details": details}
+    publisher = next((d["value"] for d in details if d["label"].lower() == "publisher"), None)
+    return {"author": found.get(f"{author_ns}.{author_key}"), "publisher": publisher or product.get("vendor"), "details": details}
 
 
 def product_card(product: dict[str, Any]) -> dict[str, Any]:
@@ -280,10 +280,10 @@ def storefront_home():
     return cached("home", build_home)
 
 
-CHECK_NAMESPACES = ["custom", "my_fields", "book", "books", "product", "details", "specs", "global", "descriptors", "info"]
-CHECK_KEYS = ["author", "authors", "author_name", "writer", "format", "binding", "edition", "language", "pages", "no_of_pages",
+CHECK_NAMESPACES = ["custom", "facts", "my_fields", "book", "books", "product", "details", "specs", "global", "descriptors"]
+CHECK_KEYS = ["author", "authors", "writer", "format", "bound", "binding", "edition", "editon", "language", "pages", "no_of_pages",
               "number_of_pages", "page_count", "total_pages", "publication_year", "year", "published_year", "year_of_publication",
-              "publisher", "isbn", "isbn_13", "isbn13", "subject", "genre", "translator"]
+              "publisher", "isbn", "isbn_13", "subject", "genre"]
 
 
 @api_router.get("/storefront/metafield-check/{handle}")

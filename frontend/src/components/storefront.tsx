@@ -114,7 +114,7 @@ export function ProductCard({ product, width }: { product: Product; width: numbe
           {off > 0 ? <View style={styles.offBadge}><Text style={styles.offText}>{off}% OFF</Text></View> : null}
         </View>
         <Text style={styles.cardTitle} numberOfLines={2}>{product.title}</Text>
-        <Text style={styles.cardAuthor} numberOfLines={1}>{product.author || product.vendor}</Text>
+        <Text style={styles.cardAuthor} numberOfLines={1}>{product.author || product.publisher || product.vendor}</Text>
         <View style={styles.priceRow}>
           <Text style={styles.price}>{formatMoney(product.price)}</Text>
           {off > 0 ? <Text style={styles.compare}>{formatMoney(product.compareAtPrice)}</Text> : null}
