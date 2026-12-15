@@ -7,7 +7,9 @@ import { Banner, CategoryItem, Money, Product } from "@/src/api";
 import { useAddToBag, useCart } from "@/src/cart";
 import { makeStyles, useTheme } from "@/src/theme";
 
-const logoMark = require("@/assets/images/logo-mark.png");
+const logoWordmark = require("@/assets/images/logo-wordmark.png");
+// Shape of the Navbharat logo (width / height), so it never looks stretched.
+const LOGO_RATIO = 603 / 321;
 
 /** Widest the content gets on a big screen (website on a laptop). */
 export const MAX_CONTENT_WIDTH = 1100;
@@ -48,11 +50,7 @@ export function AppHeader({ title, back }: { title?: string; back?: boolean }) {
         <Text style={styles.headerTitle} numberOfLines={1}>{title}</Text>
       ) : (
         <Pressable onPress={() => router.navigate("/")} style={styles.brand} accessibilityRole="button" accessibilityLabel="Navbharat home">
-          <Image source={logoMark} style={styles.logo} resizeMode="contain" />
-          <View>
-            <Text style={styles.brandName}>navbharat</Text>
-            <Text style={styles.brandSub}>SAHITYA MANDIR</Text>
-          </View>
+          <Image source={logoWordmark} style={styles.logo} resizeMode="contain" accessibilityLabel="Navbharat Online" />
         </Pressable>
       )}
       <Pressable onPress={() => router.push("/cart")} style={styles.iconButton} accessibilityLabel={`Bag, ${count} items`} testID="header-bag">
@@ -250,11 +248,9 @@ export function EmptyState({ icon, title, body, action, onPress }: { icon: keyof
 
 const useStyles = makeStyles((colors) => ({
   page: { width: "100%", maxWidth: MAX_CONTENT_WIDTH, alignSelf: "center" },
-  header: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: PAGE_PADDING - 4, minHeight: 56, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.divider },
+  header: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: PAGE_PADDING - 4, minHeight: 60, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.divider },
   brand: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 4 },
-  logo: { width: 34, height: 34 },
-  brandName: { color: colors.onSurface, fontSize: 20, fontWeight: "700", letterSpacing: 0.3, lineHeight: 22 },
-  brandSub: { color: colors.brandPrimary, fontSize: 9, fontWeight: "800", letterSpacing: 1.6 },
+  logo: { height: 46, width: Math.round(46 * LOGO_RATIO) },
   headerTitle: { flex: 1, color: colors.onSurface, fontSize: 18, fontWeight: "800", paddingLeft: 4 },
   iconButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   badge: { position: "absolute", top: 4, right: 2, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: colors.sale, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },

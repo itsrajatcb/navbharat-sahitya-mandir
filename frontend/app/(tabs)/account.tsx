@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import * as WebBrowser from "expo-web-browser";
 import { router } from "expo-router";
-import { Linking, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { Image, Linking, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { links } from "@/src/api";
@@ -39,7 +39,7 @@ export default function AccountScreen() {
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <Page>
           <View style={styles.card}>
-            <View style={styles.avatar}><Ionicons name="person" size={28} color={colors.brandPrimary} /></View>
+            <Image source={require("@/assets/images/logo-wordmark.png")} style={styles.cardLogo} resizeMode="contain" accessibilityLabel="Navbharat Online" />
             <Text style={styles.cardTitle}>Welcome to Navbharat</Text>
             <Text style={styles.cardBody}>Sign in with your navbharatonline.com account to see your orders and saved addresses.</Text>
             <Pressable onPress={() => openPage(links.account)} style={({ pressed }) => [styles.primary, pressed && styles.pressed]} testID="account-sign-in">
@@ -76,7 +76,7 @@ const useStyles = makeStyles((colors) => ({
   root: { flex: 1, backgroundColor: colors.surface },
   content: { paddingBottom: 32 },
   card: { margin: PAGE_PADDING, borderRadius: 16, backgroundColor: colors.brandTertiary, padding: 20, alignItems: "center", gap: 10 },
-  avatar: { width: 58, height: 58, borderRadius: 29, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center" },
+  cardLogo: { width: 150, height: 80 },
   cardTitle: { color: colors.onSurface, fontSize: 20, fontWeight: "800" },
   cardBody: { color: colors.onSurfaceSecondary, fontSize: 14, lineHeight: 20, textAlign: "center" },
   primary: { marginTop: 4, alignSelf: "stretch", minHeight: 50, borderRadius: 10, backgroundColor: colors.brandPrimary, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
