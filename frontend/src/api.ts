@@ -12,7 +12,7 @@ export const links = {
   about: `${STORE_URL}/pages/about-us`,
   contact: `${STORE_URL}/pages/contact-us`,
   shipping: `${STORE_URL}/policies/shipping-policy`,
-  refund: `${STORE_URL}/policies/refund-policy`,
+  refund: `${STORE_URL}/pages/return-policy`,
   privacy: `${STORE_URL}/policies/privacy-policy`,
   terms: `${STORE_URL}/policies/terms-of-service`,
 };
@@ -41,7 +41,7 @@ export type Banner = { image: string; imageWide?: string; alt?: string; collecti
 export type Shelf = { handle: string; title: string; products: Product[] };
 export type CategoryItem = { handle: string; title: string; icon: string; image?: string | null };
 export type CategoryGroup = { title: string; collections: CategoryItem[] };
-export type Home = { announcement: string; freeShippingMinBooks: number; banners: Banner[]; shelves: Shelf[]; categoryGroups: CategoryGroup[] };
+export type Home = { announcement: string; freeShippingMinBooks: number; accountDeletionUrl?: string; banners: Banner[]; shelves: Shelf[]; categoryGroups: CategoryGroup[] };
 export type ProductList = { products: Product[]; pageInfo: { hasNextPage: boolean; endCursor?: string }; collection?: { handle: string; title: string } };
 export type Cart = {
   id: string; checkoutUrl?: string; totalQuantity: number; cost: { subtotalAmount?: Money; totalAmount?: Money };

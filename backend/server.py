@@ -296,6 +296,7 @@ def build_home() -> dict[str, Any]:
     return {
         "announcement": config.get("announcement", ""),
         "freeShippingMinBooks": config.get("freeShippingMinBooks", 3),
+        "accountDeletionUrl": config.get("accountDeletionUrl", ""),
         "banners": config.get("banners", []),
         "shelves": shelves,
         "categoryGroups": cached("categories", lambda: build_categories(config)),

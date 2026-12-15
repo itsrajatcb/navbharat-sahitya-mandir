@@ -1,10 +1,11 @@
 import { Ionicons } from "@expo/vector-icons";
+import { useQuery } from "@tanstack/react-query";
 import * as WebBrowser from "expo-web-browser";
 import { router } from "expo-router";
 import { Image, Linking, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { links } from "@/src/api";
+import { api, links } from "@/src/api";
 import { AppHeader, Page, PAGE_PADDING } from "@/src/components/storefront";
 import { makeStyles, useTheme } from "@/src/theme";
 
@@ -30,6 +31,9 @@ function Row({ icon, label, onPress, testID }: { icon: IconName; label: string; 
 
 export default function AccountScreen() {
   const insets = useSafeAreaInsets();
+  // Store settings (backend/app_config.json): shows "Delete my account" once its page exists.
+  const home = useQuery({ queryKey: ["home"], queryFn: api.home, staleTime: 120_000 });
+  const deletionUrl = home.data?.accountDeletionUrl;
   const styles = useStyles();
   const { colors } = useTheme();
 
@@ -65,6 +69,15 @@ export default function AccountScreen() {
             <Row icon="shield-checkmark-outline" label="Privacy policy" onPress={() => openPage(links.privacy)} />
             <Row icon="document-text-outline" label="Terms of service" onPress={() => openPage(links.terms)} />
           </View>
+
+          {deletionUrl ? (
+            <>
+              <Text style={styles.groupTitle}>Your data</Text>
+              <View style={styles.group}>
+                <Row icon="trash-outline" label="Delete my account" onPress={() => openPage(deletionUrl)} testID="account-delete" />
+              </View>
+            </>
+          ) : null}
           <Text style={styles.footer}>Navbharat Sahitya Mandir · Since 1967</Text>
         </Page>
       </ScrollView>

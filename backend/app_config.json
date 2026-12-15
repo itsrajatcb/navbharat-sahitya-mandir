@@ -184,5 +184,7 @@
       "metafield": "custom.translated_books"
     }
   ],
-  "_help_books": "authorMetafield and bookDetails use the Shopify metafield names (namespace.key) from Shopify admin > Settings > Custom data > Products. Publisher uses the product's vendor when its field is empty. A field can list several names, e.g. [\"custom.isbn\", \"facts.isbn\"]: the first one with a value is shown."
+  "_help_books": "authorMetafield and bookDetails use the Shopify metafield names (namespace.key) from Shopify admin > Settings > Custom data > Products. Publisher uses the product's vendor when its field is empty. A field can list several names, e.g. [\"custom.isbn\", \"facts.isbn\"]: the first one with a value is shown.",
+  "accountDeletionUrl": "",
+  "_help_account": "accountDeletionUrl: the web page where customers request account deletion (required by Apple and Google). When set, the Account tab shows 'Delete my account'."
 }
